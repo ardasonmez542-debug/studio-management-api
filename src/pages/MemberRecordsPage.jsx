@@ -211,7 +211,7 @@ export default function MemberRecordsPage({ kind, memberId }) {
             : items[0];
           return (
             <>
-              <section className="panel filter-panel">
+              <section className="filters" aria-label="Üye seçimi">
                 <label className="field member-picker">
                   <span>İşlem yapılacak üye</span>
                   <select
@@ -230,6 +230,12 @@ export default function MemberRecordsPage({ kind, memberId }) {
                     ))}
                   </select>
                 </label>
+                {selected && (
+                  <nav className="record-tabs" aria-label="Üye kayıtları">
+                    <a href={`#registrations/${selected.id}`} aria-current={isDues ? undefined : 'page'}>Ders kayıtları</a>
+                    <a href={`#dues/${selected.id}`} aria-current={isDues ? 'page' : undefined}>Aidatlar</a>
+                  </nav>
+                )}
               </section>
               {selected ? (
                 <div key={`${selected.id}:${revision}`}>

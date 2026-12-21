@@ -1,6 +1,6 @@
 // Ders programını filtreler ve yeni veya mevcut oturumun formunu açar.
 import { useCallback, useState } from 'react';
-import { studioDate } from '../api.js';
+import { dateLabel, studioDate } from '../api.js';
 import { getLessonTypes, getRooms } from '../services/catalog.service.js';
 import {
   createSession,
@@ -13,6 +13,7 @@ import useResource from '../hooks/useResource.js';
 import { PageHeading, Resource } from '../components/Feedback.jsx';
 import EditForm from '../components/EditForm.jsx';
 import ScheduleTable from '../components/ScheduleTable.jsx';
+import Drawer from '../components/Drawer.jsx';
 import Icon from '../components/Icon.jsx';
 
 function SessionForm({ session, rooms, onSaved, onCancel }) {
@@ -26,60 +27,88 @@ function SessionForm({ session, rooms, onSaved, onCancel }) {
     trainerId: session.trainerId || '',
   };
   return (
-    <section className="panel form-panel">
-      <h2>{session.id ? 'Oturumu düzenle' : 'Yeni oturum'}</h2>
-      <Resource resource={lessons} empty="Oturum eklemek için kayıtlı bir ders türü gerekiyor.">
-        {(lessonOptions) => (
-          <Resource resource={trainers} empty="Oturum eklemek için kayıtlı bir eğitmen gerekiyor.">
-            {(trainerOptions) => (
-              <EditForm
-                initial={initial}
-                fields={[
-                  {
-                    name: 'date',
-                    label: 'Tarih',
-                    type: 'date',
-                    required: true,
-                    min: '0001-01-02',
-                    max: '9999-12-31',
-                  },
-                  { name: 'time', label: 'Saat', type: 'time', required: true, step: 60 },
-                  {
-                    name: 'lessonTypeId',
-                    label: 'Ders türü',
-                    type: 'select',
-                    required: true,
-                    options: lessonOptions,
-                  },
-                  {
-                    name: 'roomId',
-                    label: 'Salon',
-                    type: 'select',
-                    required: true,
-                    options: rooms,
-                  },
-                  {
-                    name: 'trainerId',
-                    label: 'Eğitmen',
-                    type: 'select',
-                    required: true,
-                    options: trainerOptions,
-                  },
-                ]}
-                label={session.id ? 'Oturumu güncelle' : 'Oturumu ekle'}
-                onCancel={onCancel}
-                onSave={async (values) => {
-                  const saved = await (session.id
-                    ? updateSession(session.id, values)
-                    : createSession(values));
-                  onSaved(saved);
-                }}
-              />
-            )}
-          </Resource>
-        )}
-      </Resource>
-    </section>
+    <Resource resource={lessons} empty="Oturum eklemek için kayıtlı bir ders türü gerekiyor.">
+      {(lessonOptions) => (
+        <Resource resource={trainers} empty="Oturum eklemek için kayıtlı bir eğitmen gerekiyor.">
+          {(trainerOptions) => (
+            <EditForm
+              initial={initial}
+              fields={[
+                {
+                  name: 'date',
+                  label: 'Tarih',
+                  type: 'date',
+                  required: true,
+                  min: '0001-01-02',
+                  max: '9999-12-31',
+                },
+                { name: 'time', label: 'Saat', type: 'time', required: true, step: 60 },
+                {
+                  name: 'lessonTypeId',
+                  label: 'Ders türü',
+                  type: 'select',
+                  required: true,
+                  options: lessonOptions,
+                },
+                {
+                  name: 'roomId',
+                  label: 'Salon',
+                  type: 'select',
+                  required: true,
+                  options: rooms,
+                },
+                {
+                  name: 'trainerId',
+                  label: 'Eğitmen',
+                  type: 'select',
+                  required: true,
+                  options: trainerOptions,
+                },
+              ]}
+              label={session.id ? 'Oturumu güncelle' : 'Oturumu ekle'}
+              onCancel={onCancel}
+              onSave={async (values) => {
+                const saved = await (session.id
+                  ? updateSession(session.id, values)
+                  : createSession(values));
+                onSaved(saved);
+              }}
+            />
+          )}
+        </Resource>
+      )}
+    </Resource>
+  );
+}
+// Haftanın günlerini gösterir; seçilen günün programı açılır.
+function shiftDate(date, days) {
+  const moved = new Date(`${date}T12:00:00Z`);
+  moved.setUTCDate(moved.getUTCDate() + days);
+  return moved.toISOString().slice(0, 10);
+}
+function WeekStrip({ date, onChange }) {
+  const today = studioDate();
+  const base = date || today;
+  const monday = shiftDate(base, -((new Date(`${base}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const weekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', timeZone: 'UTC' });
+  return (
+    <div className="week-strip" role="group" aria-label="Haftanın günleri">
+      <button type="button" aria-label="Önceki hafta" onClick={() => onChange(shiftDate(base, -7))}>‹</button>
+      {Array.from({ length: 7 }, (_, index) => shiftDate(monday, index)).map((day) => (
+        <button
+          key={day}
+          type="button"
+          className={day === today ? 'is-today' : ''}
+          aria-pressed={day === date}
+          aria-label={dateLabel(day)}
+          onClick={() => onChange(day)}
+        >
+          <span>{weekday.format(new Date(`${day}T12:00:00Z`))}</span>
+          <strong>{Number(day.slice(8))}</strong>
+        </button>
+      ))}
+      <button type="button" aria-label="Sonraki hafta" onClick={() => onChange(shiftDate(base, 7))}>›</button>
+    </div>
   );
 }
 // Düzenlemeden önce seçilen oturumun ayrıntıları alınır.
@@ -140,7 +169,8 @@ export default function SessionsPage({ startCreating = false }) {
       >
         {(roomOptions) => (
           <>
-            <section className="panel filter-panel">
+            <WeekStrip date={date} onChange={setDate} />
+            <section className="filters" aria-label="Program filtreleri">
               <label className="field">
                 <span>Tarih filtresi</span>
                 <input
@@ -172,30 +202,37 @@ export default function SessionsPage({ startCreating = false }) {
                 Filtreleri temizle
               </button>
             </section>
-            {editing &&
-              (editing.id ? (
-                <ExistingSession
-                  key={editing.id}
-                  id={editing.id}
-                  rooms={roomOptions}
-                  onSaved={onSaved}
-                  onCancel={() => setEditing(null)}
-                />
-              ) : (
-                <SessionForm
-                  key="new"
-                  session={{ date }}
-                  rooms={roomOptions}
-                  onSaved={onSaved}
-                  onCancel={() => setEditing(null)}
-                />
-              ))}
+            {editing && (
+              <Drawer
+                key={editing.id || 'new'}
+                title={editing.id ? 'Oturumu düzenle' : 'Yeni oturum'}
+                onClose={() => setEditing(null)}
+              >
+                {editing.id ? (
+                  <ExistingSession
+                    key={editing.id}
+                    id={editing.id}
+                    rooms={roomOptions}
+                    onSaved={onSaved}
+                    onCancel={() => setEditing(null)}
+                  />
+                ) : (
+                  <SessionForm
+                    key="new"
+                    session={{ date }}
+                    rooms={roomOptions}
+                    onSaved={onSaved}
+                    onCancel={() => setEditing(null)}
+                  />
+                )}
+              </Drawer>
+            )}
           </>
         )}
       </Resource>
-      <section className="panel">
-        <div className="panel-heading">
-          <h2>Planlanan dersler</h2>
+      <section>
+        <div className="section-heading">
+          <h2>{date ? dateLabel(date) : 'Tüm tarihler'}</h2>
         </div>
         <Resource
           resource={sessions}
@@ -208,7 +245,6 @@ export default function SessionsPage({ startCreating = false }) {
               onEdit={(session) => {
                 setEditing(session);
                 setNotice('');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
             />
           )}

@@ -1,7 +1,7 @@
 // Adresin # işaretinden sonraki kısmına göre görüntülenecek sayfayı seçer.
 import { useEffect, useState } from 'react';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
-import { navigation } from './components/Sidebar.jsx';
+import { navigation } from './components/TopNav.jsx';
 import HomePage from './pages/HomePage.jsx';
 import CatalogPage from './pages/CatalogPage.jsx';
 import SessionsPage from './pages/SessionsPage.jsx';

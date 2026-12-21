@@ -6,6 +6,7 @@ import { getTrainerFee, getTrainers, updateTrainerFee } from '../services/traine
 import useResource from '../hooks/useResource.js';
 import { PageHeading, Resource } from '../components/Feedback.jsx';
 import EditForm, { amountField } from '../components/EditForm.jsx';
+import Drawer from '../components/Drawer.jsx';
 import Icon from '../components/Icon.jsx';
 
 // Sayfa türüne göre başlık ve listeyi alan servis seçilir.
@@ -29,13 +30,12 @@ const catalogs = {
     icon: 'lessons',
   },
 };
-function TrainerFee({ trainer }) {
+function TrainerFee({ trainer, onClose }) {
   const loadFee = useCallback((options) => getTrainerFee(trainer.id, options), [trainer.id]);
   const fee = useResource(loadFee);
   const [notice, setNotice] = useState('');
   return (
-    <section className="panel form-panel">
-      <h2>{trainer.name} · Eğitmen ücreti</h2>
+    <Drawer title={`${trainer.name}, eğitmen ücreti`} onClose={onClose}>
       <p className="muted">Saatlik çalışma ücreti. Üye aidatından bağımsızdır.</p>
       {notice && (
         <p className="success" role="status">
@@ -60,7 +60,7 @@ function TrainerFee({ trainer }) {
           </>
         )}
       </Resource>
-    </section>
+    </Drawer>
   );
 }
 export default function CatalogPage({ kind }) {
@@ -88,9 +88,8 @@ export default function CatalogPage({ kind }) {
                   <button
                     className="button secondary"
                     onClick={() => setSelected(item)}
-                    aria-pressed={selected?.id === item.id}
                   >
-                    {selected?.id === item.id ? 'Ücret bilgisi açık' : 'Saatlik ücreti yönet'}
+                    Saatlik ücreti yönet
                   </button>
                 )}
               </article>
@@ -98,7 +97,7 @@ export default function CatalogPage({ kind }) {
           </div>
         )}
       </Resource>
-      {kind === 'trainers' && selected && <TrainerFee key={selected.id} trainer={selected} />}
+      {kind === 'trainers' && selected && <TrainerFee key={selected.id} trainer={selected} onClose={() => setSelected(null)} />}
     </>
   );
 }

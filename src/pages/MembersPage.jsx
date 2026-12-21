@@ -4,6 +4,7 @@ import { createMember, getMemberById, getMembers, updateMember } from '../servic
 import useResource from '../hooks/useResource.js';
 import { PageHeading, Resource } from '../components/Feedback.jsx';
 import EditForm, { nameField } from '../components/EditForm.jsx';
+import Drawer from '../components/Drawer.jsx';
 import Icon from '../components/Icon.jsx';
 
 function MemberEditor({ id, onSaved, onCancel }) {
@@ -23,10 +24,9 @@ function MemberEditor({ id, onSaved, onCancel }) {
     />
   );
   return (
-    <section className="panel form-panel">
-      <h2>{id ? 'Üye bilgilerini düzenle' : 'Yeni üye'}</h2>
+    <Drawer title={id ? 'Üye bilgilerini düzenle' : 'Yeni üye'} onClose={onCancel}>
       {id ? <Resource resource={member}>{form}</Resource> : form({ name: '' })}
-    </section>
+    </Drawer>
   );
 }
 export default function MembersPage({ startCreating = false }) {
@@ -111,7 +111,7 @@ export default function MembersPage({ startCreating = false }) {
                   <tbody>
                     {filtered.map((member) => (
                       <tr key={member.id}>
-                        <td className="lesson-name">{member.name}</td>
+                        <td><span className="person"><span className="initial" aria-hidden="true">{member.name.slice(0, 1)}</span>{member.name}</span></td>
                         <td>#{member.id}</td>
                         <td>
                           <div className="row-actions">
@@ -120,7 +120,6 @@ export default function MembersPage({ startCreating = false }) {
                               onClick={() => {
                                 setEditing(member);
                                 setNotice('');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
                               aria-label={`${member.name} bilgilerini düzenle`}
                             >

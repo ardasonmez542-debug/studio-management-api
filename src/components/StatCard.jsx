@@ -1,5 +1,4 @@
-// Verilen başlığı ve sayıyı bir özet kartında gösterir; veri istemez.
-import Icon from './Icon.jsx';
-export default function StatCard({ label, value, icon, href, tone }) {
-  return <a className={`stat-card ${tone}`} href={href}><div><span className="stat-label">{label}</span><strong className="stat-value">{value}</strong><span className="stat-caption">Kayıtlı {label.toLocaleLowerCase('tr-TR')}</span></div><span className="stat-icon"><Icon name={icon} size={26}/></span></a>;
+// Verilen başlığı ve sayıyı ilgili sayfaya giden bir bağlantıda gösterir; veri istemez.
+export default function StatCard({ label, value, href }) {
+  return <a className="stat" href={href}><strong>{value}</strong><span>{label}</span></a>;
 }

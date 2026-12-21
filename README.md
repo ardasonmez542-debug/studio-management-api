@@ -21,20 +21,21 @@ Doğrulamak için Swagger’da `GET /api/members/getMembers` isteğini çalışt
 ## Dosya düzeni
 
 - `src/pages/`: Sayfaların içerikleri ve ekran akışları.
-- `src/layouts/DashboardLayout.jsx`: Menü, üst bar, sayfa içeriği ve footer için ortak yerleşim.
-- `src/components/`: Sidebar, StatCard ve ScheduleTable gibi tekrar kullanılan parçalar.
+- `src/layouts/DashboardLayout.jsx`: Üst menü, sayfa içeriği ve footer için ortak yerleşim.
+- `src/components/`: TopNav, DayBoard (salon ve saat panosu), Drawer (sağdan açılan form) ve ScheduleTable gibi tekrar kullanılan parçalar.
 - `src/services/`: İstek adresleri, HTTP yöntemleri ve gönderilecek veri; her konu kendi servisinde.
   - `dashboard.service.js` genel bakış özetini, `session.service.js` ders programını ve oturum işlemlerini yönetir.
   - `member.service.js` üyeler, ders kayıtları ve aidatları; `trainer.service.js` eğitmenleri ve ücretlerini yönetir.
   - `catalog.service.js` salonları ve ders türlerini listeler.
 - `src/api.js`: Ortak API adresi, HTTP isteği ve hata işleme.
 - `src/hooks/useResource.js`: Bir servis fonksiyonunu çalıştırır; yükleme, hata, iptal ve yenileme durumlarını yönetir.
-- `src/studio-theme.css`: Renk, tipografi ve ortak görsel kimlik.
+- `src/styles.css`: Renk, tipografi, yerleşim ve dar ekran kuralları.
 
 Örneğin üye listesini takip etmek için `MembersPage.jsx` → `getMembers()` (`member.service.js`) → `request()` (`api.js`) yolunu izleyin. Tarayıcıda Geliştirici Araçları → Network → Fetch/XHR bölümünde üye listesi için `GET /api/members/getMembers`, tek üye için `GET /api/members/getMemberById/1`, yeni üye için `POST /api/members/createMember` görünür. Servis adı ile URL’deki işlem adı aynıdır. Yeni bir istek eklerken adresi sayfaya değil ilgili servise yazın. Servis sözleşmesini kontrol etmek için `npm test` çalıştırın.
 
 ## Genel Bakış’ta hızlı işlemler
 
 - **Yeni oturum** ve **Yeni üye** bağlantıları ilgili formu açar.
-- **Bugünkü oturumlar** bölümünde salon seçimi, yüklenen listeyi ek bir API isteği olmadan filtreler.
+- **Bugünkü dersler** panosu dersleri salona ve başlangıç saatine göre yerleştirir; dar ekranda listeye dönüşür. Ders süresi API'de tutulmadığı için gösterilmez.
+- Üst bölüm, Türkiye saatine göre sıradaki dersi gösterir.
 - Üye listesindeki arama, ad veya tam üye numarasıyla çalışır.
