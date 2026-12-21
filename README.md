@@ -346,7 +346,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-api.ps1
 Testi temiz Memory başlangıcında çalıştırın; bitince API'yi yeniden başlatın.
 Postgres modunda aynı test kalıcı değişiklik yapar; yalnızca geçici test DB'si kullanın.
 Mac'te PowerShell 7 kuruluysa `pwsh -File scripts/verify-api.ps1` kullanılabilir;
-API'yi çalıştırmak için PowerShell gerekmez. Ek testler:
+API'yi çalıştırmak için PowerShell gerekmez. PowerShell olmadan, `dotnet build`
+sonrasında `python3 scripts/verify_mac.py` çalıştırın; kendi geçici Memory
+sunucularını açıp kapatır, 5050'deki API'ye dokunmaz. Ek testler:
 
 ```powershell
 # Docker ile geçici PostgreSQL 17 oluşturur, test edip kaldırır; Supabase'e bağlanmaz.
@@ -358,7 +360,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-public.ps1 -B
 Test PostgreSQL'i yalnızca `127.0.0.1:55439` üzerinde geçici/parolasız açar;
 bu test ayarı canlı kurulum için kullanılmaz. Test API portu `5053`.
 Windows derlemesi, Memory/Postgres HTTP testleri, kalıcılık ve Linux Docker
-public kontrolleri çalıştırıldı. macOS ve canlı Render/Supabase doğrulanmadı.
+public kontrolleri çalıştırıldı. macOS'ta Memory modu ve public sınır doğrulandı;
+canlı Render/Supabase doğrulanmadı.
 Sonuçlar: [TEST-RESULTS.md](TEST-RESULTS.md).
 
 Kurulum referansları: [Render Web Services](https://render.com/docs/web-services),
