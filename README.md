@@ -4,6 +4,14 @@
 Öğrenci backend yazmadan projeyi çalıştırır, bir isteği katmanlar boyunca izler
 ve JSON yanıtını React panelinde kullanır. Tek C# projesi: `StudioManagement.csproj`.
 
+## Kaynak ve katkılar
+
+Bu depo, Gonca Köprülü'nün
+[studio-management-api](https://github.com/goncakoprulu/studio-management-api)
+projesine dayanır; API'nin mimarisi ve kodu ona aittir. Arda Sönmez'in bu
+depodaki katkıları: macOS doğrulama betiği (`scripts/verify_mac.py`),
+[test sonuçları](TEST-RESULTS.md) ve [sunum notları](SUNUM-RAPORU.md).
+
 ## Çalıştırma
 
 Ön koşul: [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
