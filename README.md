@@ -31,13 +31,15 @@ istekleri denemek için önce `POST /api/auth/login` isteğini çalıştırın.
 ### Supabase'e bağlama (bir kez)
 
 1. [supabase.com](https://supabase.com) üzerinde boş bir proje açın.
-2. **SQL Editor**'da `database/supabase.sql` dosyasının tamamını çalıştırın.
+2. **SQL Editor**'da `database/supabase.sql` dosyasının tamamını çalıştırın. Supabase RLS uyarısı
+   gösterirse **Run and enable RLS** seçin.
 3. **Database Settings > SSL Configuration** bölümünden sertifikayı indirin.
 4. Bu klasörde `python3 scripts/supabase_ayarla.py` çalıştırıp soruları yanıtlayın.
    **Connect > Session pooler** ekranındaki host ve proje kodu gerekir.
 
 Betik veritabanı şifresini kendisi üretir ve .NET user-secrets alanına yazar; şifre proje
-dosyalarına girmez. Boş veritabanına örnek veri ekler. Sonrasında çalıştırma komutu aynıdır.
+dosyalarına girmez. Panoya kopyaladığı komutu SQL Editor'da çalıştırın, **Save** ile kaydetmeyin.
+Boş veritabanına örnek veri ekler. Sonrasında çalıştırma komutu aynıdır.
 
 ```sh
 python3 scripts/supabase_ayarla.py --bellek     # örnek veriye dön
