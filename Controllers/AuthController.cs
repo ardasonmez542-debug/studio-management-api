@@ -13,11 +13,10 @@ namespace StudioManagement.Controllers;
 public record AdminAccount(string Username, string Password);
 
 // Yönetici girişi. Oturum, JavaScript'in okuyamadığı bir çerezde tutulur.
-[ApiController]
-[Route("api/auth")]
+[ApiController, Route("api/auth"), Tags("0. Yönetici Girişi")]
 public class AuthController(AdminAccount admin) : ControllerBase
 {
-    [AllowAnonymous, EnableRateLimiting("login"), HttpPost("login")]
+    [AllowAnonymous, EnableRateLimiting("login"), HttpPost("login"), EndpointSummary("Giriş yap (diğer istekler için önce bunu çalıştırın)")]
     public async Task<ActionResult<AdminDto>> Login(LoginRequest request)
     {
         // İkisi de her zaman karşılaştırılır; yanıt hangisinin yanlış olduğunu belli etmez.
@@ -28,14 +27,14 @@ public class AuthController(AdminAccount admin) : ControllerBase
         return Ok(new AdminDto(admin.Username));
     }
 
-    [HttpPost("logout")]
+    [HttpPost("logout"), EndpointSummary("Çıkış yap")]
     public async Task<IActionResult> Logout()
     {
         await HttpContext.SignOutAsync();
         return NoContent();
     }
 
-    [HttpGet("getCurrentAdmin")]
+    [HttpGet("getCurrentAdmin"), EndpointSummary("Açık oturumdaki yönetici")]
     public ActionResult<AdminDto> GetCurrentAdmin() => Ok(new AdminDto(User.Identity!.Name!));
 
     private static bool Same(string left, string right) => CryptographicOperations.FixedTimeEquals(

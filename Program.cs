@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Npgsql;
+using StudioManagement;
 using StudioManagement.Controllers;
 using StudioManagement.Repositories;
 using StudioManagement.Services;
@@ -33,7 +34,12 @@ builder.Services.AddControllers(options => options.Filters.Add<ApiExceptionFilte
     .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = context =>
         new BadRequestObjectResult(new ValidationProblemDetails(context.ModelState) { Status = 400, Title = "Giriş geçersiz. Alanları kontrol edin." }));
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options => options.SwaggerDoc("v1", new()
+{
+    Title = "Forma Spor Salonu API",
+    Version = "v1",
+    Description = "Önce **0. Yönetici Girişi > login** isteğini çalıştırın; oturum açılınca diğer bütün istekler çalışır."
+}));
 
 builder.Services.AddSingleton<GymClock>();
 if (provider == "Memory")
@@ -115,7 +121,14 @@ if (args.Contains("--ornek-veri"))
 if (development)
 {
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("v1/swagger.json", "Forma Spor Salonu API");
+        options.DocumentTitle = "Forma API";
+        options.DefaultModelsExpandDepth(-1);
+        options.DisplayRequestDuration();
+        options.HeadContent = SwaggerTheme.Style;
+    });
 }
 app.UseCors();
 app.UseRateLimiter();
