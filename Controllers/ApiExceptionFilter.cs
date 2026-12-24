@@ -2,29 +2,28 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Npgsql;
+using StudioManagement.Services;
 
 namespace StudioManagement.Controllers;
 
-// Geçersiz giriş, bulunamayan kayıt ve veritabanı hatasını farklı HTTP durumlarıyla döndürür.
-public class ApiExceptionFilter : IExceptionFilter
+// İş kuralı ve veritabanı hatalarını anlaşılır HTTP yanıtlarına çevirir.
+public class ApiExceptionFilter(ILogger<ApiExceptionFilter> logger) : IExceptionFilter
 {
     public void OnException(ExceptionContext context)
     {
-        var status = context.Exception switch
+        var (status, title, detail) = context.Exception switch
         {
-            ValidationException => StatusCodes.Status400BadRequest,
-            KeyNotFoundException => StatusCodes.Status404NotFound,
-            NpgsqlException => StatusCodes.Status503ServiceUnavailable,
-            _ => 0
+            ValidationException error => (400, "Giriş geçersiz.", error.Message),
+            KeyNotFoundException error => (404, "Kayıt bulunamadı.", error.Message),
+            ConflictException error => (409, "İşlem yapılamadı.", error.Message),
+            // 23503: kayıt başka yerde kullanılıyor, 23505: aynı kayıt var.
+            PostgresException { SqlState: "23503" or "23505" } => (409, "İşlem yapılamadı.", "Bu kayıt başka bir kayıtla bağlantılı veya zaten var."),
+            NpgsqlException => (503, "Veritabanı işlemi tamamlanamadı.", "Supabase bağlantısını kontrol edin."),
+            _ => (0, "", "")
         };
-        // Tanınmayan hataları burada değiştirmeyiz; ASP.NET Core kendi hata akışını işletir.
         if (status == 0) return;
-        context.Result = new ObjectResult(new ProblemDetails
-        {
-            Status = status,
-            Title = status switch { 400 => "Giriş geçersiz.", 404 => "Kayıt bulunamadı.", _ => "Veritabanı işlemi tamamlanamadı." },
-            Detail = status == 503 ? "Backend veritabanı bağlantısını ve şemasını kontrol edin." : context.Exception.Message
-        }) { StatusCode = status };
+        if (status == 503) logger.LogError(context.Exception, "Veritabanı hatası");
+        context.Result = new ObjectResult(new ProblemDetails { Status = status, Title = title, Detail = detail }) { StatusCode = status };
         context.ExceptionHandled = true;
     }
 }

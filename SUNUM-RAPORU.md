@@ -1,69 +1,26 @@
-# Studio Management API: sunum raporu
+# Sunum Rehberi - Forma Spor Salonu
 
-## Tek cümlede proje
+## Tek cümleyle
+Bir spor salonunun üyelik, ödeme, giriş ve ders işlemlerini tek panelden yürüten; React arayüzü, .NET 10 API'si ve PostgreSQL (Supabase) desteği olan yönetim sistemi.
 
-Bir pilates/yoga stüdyosunun salon, eğitmen, ders programı, üye ve aidat
-bilgilerini yöneten, React paneline JSON sunan .NET 10 Web API.
+## Demo sırası (yaklaşık 6 dakika)
+1. **Giriş:** Önce yanlış şifre gir, uyarıyı göster. Sonra doğru şifreyle gir.
+2. **Genel Bakış:** Aktif üye, bugünkü giriş, tahsilat ve bekleyen ödeme. Grafiklerin üzerine gel.
+3. **Yeni üye:** "Sunum Üyesi" ekle. Kayıttan sonra üyenin sayfası açılır.
+4. **Paket sat:** Aylık paketi seç, 500 TL al. Kalan borcun formda hesaplandığını göster. Sonra **Ödeme al** ile borcu kapat.
+5. **Giriş kaydet:** Bir kez kaydet, ikinci denemede sistemin engellediğini göster.
+6. **Ders Programı:** Bir derse tıkla, üyeyi ekle; doluluk artar. Aynı saat ve salona yeni ders eklemeyi dene, çakışma uyarısını göster.
+7. **Genel Bakış'a dön:** Sayıların değiştiğini göster.
 
 ## Mimari
-
-`HTTP isteği → Controller → Service → Repository → bellek veya PostgreSQL`
-
-| Katman | Görevi |
-|---|---|
-| Controllers | İsteği alır, servise iletir, HTTP durum kodunu döndürür |
-| Services | İş kuralları ve doğrulama |
-| Repositories | Veriyi okur ve yazar; Memory ve Postgres aynı arayüzü uygular |
-| Models / DTOs | Veri kayıtları / dışarıya açılan JSON sözleşmesi |
-
-Toplam 21 işlem var: özet 1, salon 1, ders türü 1, eğitmen 3, oturum 5, üye 10.
-
-## Demo (yaklaşık 5 dakika)
-
-Sunumdan hemen önce API'yi yeniden başlatın; Memory modu örnek veriye döner.
-
-    dotnet run --launch-profile http
-
-Swagger: http://localhost:5050/swagger/index.html
-
-1. `GET /api/dashboard/getDashboardSummary`: 3 salon, 12 üye, 4 eğitmen.
-2. `POST /api/members/createMember`, gövde `{"name":"Sunum Üyesi"}`: 201 ve `id: 13`.
-3. Özeti yeniden çağırın: üye sayısı 13. Sayılar kayıtlardan hesaplanıyor.
-4. `PUT /api/members/updateMemberLessons/13`, gövde `{"lessonTypeIds":[1,3]}`: Reformer ve Yoga.
-5. `PUT /api/members/updateMemberMonthlyFee/13`, gövde `{"monthlyFee":2200}`.
-6. `GET /api/members/getMemberDue/13/2026-12`: tutar 2200, `isPaid: false`, `isRecorded: false`.
-7. `PUT /api/members/updateMemberDue/13/2026-12`, gövde `{"amount":2200,"isPaid":true}`: ödendi.
-8. Hata örneği: `POST /api/members/createMember`, gövde `{"name":" "}`: 400 ve Türkçe mesaj.
-9. `GET /api/members/getMemberById/999`: 404.
+Tarayıcı (React) > Controller > Service (iş kuralları) > Repository > Bellek veya Supabase PostgreSQL
 
 ## Gelebilecek sorular
-
-**Neden Repository arayüzü var?** Servisler verinin nereden geldiğini bilmez.
-Bellekten PostgreSQL'e geçmek için yalnızca `Storage:Provider` ayarı değişir.
-
-**Neden Model ve DTO ayrı?** Model verinin iç yapısıdır, DTO dışarıya verilen
-sözleşmedir. Örneğin üye listesi aylık aidatı dışarı vermez.
-
-**Neden Memory repository Singleton, servisler Scoped?** Bellekteki verinin bütün
-isteklerde ortak olması gerekir; servisler ise her istek için yeniden oluşturulur.
-
-**Aynı anda iki istek gelirse?** Bellek modunda `lock`, Postgres'te ders
-değişikliğinde transaction ve satır kilidi kullanılır.
-
-**SQL injection?** Bütün SQL değerleri parametre olarak gönderilir.
-
-**Hatalar nasıl yönetiliyor?** `ApiExceptionFilter` geçersiz girişi 400,
-bulunamayan kaydı 404, veritabanı hatasını 503 yapar.
-
-**Giriş sistemi var mı?** Hayır. Tam API yalnızca yerelde çalışır; Production'da
-sadece özet ve bugünkü program okunur, diğer her adres 404 döner.
-
-**Aynı salona aynı saatte iki ders yazılabilir mi?** Evet, denendi ve kabul ediliyor.
-Çakışma, süre ve kapasite kuralları README'de kapsam dışı bırakılmıştır.
-Doğal bir sonraki geliştirme adımıdır.
+- **Neden iki veri kaynağı var?** İkisi de aynı `IGymRepository` sözleşmesini uygular. Servisler değişmeden veri kaynağı değişir; sunumda internet olmasa da çalışır.
+- **Şifreler nerede?** Supabase şifresi .NET user-secrets alanındadır, kodda yoktur. Yerel yönetici şifresi yalnızca geliştirme ayarındadır.
+- **React neden doğrudan Supabase'e bağlanmıyor?** Kurallar API'de denetlenir. Tarayıcıya veritabanı yetkisi verilmez.
+- **Üyelik süresi dolunca ne olur?** Durum tarihten hesaplandığı için kendiliğinden "Süresi doldu" olur; zamanlanmış iş gerekmez.
+- **Aynı anda iki kişi son yeri alırsa?** Sistem tek yöneticiye göre tasarlandı. Kontenjan, ekleme sorgusunun içinde de denetlenir.
 
 ## Bilinen sınırlar
-
-- Memory modunda API yeniden başlayınca değişiklikler silinir.
-- Silme (DELETE), rapor ekranı, giriş sistemi ve gerçek ödeme yoktur.
-- PostgreSQL modu bu Mac'te denenmedi; ayrıntı `TEST-RESULTS.md` dosyasında.
+Tek yönetici hesabı var; üyeler kendileri giriş yapamaz. Gerçek kart tahsilatı yok, ödemeler elle kaydedilir. Üyelik dondurma yok.

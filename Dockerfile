@@ -10,10 +10,10 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 ENV ASPNETCORE_ENVIRONMENT=Production \
-    Demo__Public=true \
     Storage__Provider=Memory \
     AllowedHosts=* \
     PORT=10000
+# Admin__Username ve Admin__Password çalıştırırken ortam değişkeni olarak verilmelidir.
 USER $APP_UID
 EXPOSE 10000
 ENTRYPOINT ["dotnet", "StudioManagement.dll"]
