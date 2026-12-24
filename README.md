@@ -14,3 +14,9 @@ npm run build
 - `src/services/`: API adresleri. Servis fonksiyonları, API'deki işlem adlarını taşır.
 - `src/gym.js`: salonun adı. Tarayıcı sekmesindeki ilk başlık `index.html` içindedir.
 - API başka adresteyse `.env.local` dosyasına `VITE_API_URL` yazın.
+
+## Kaynak ve katkılar
+
+Gonca Köprülü'nün [studio-management-starter](https://github.com/goncakoprulu/studio-management-starter)
+ders projesine dayanır; başlangıç kodu ona aittir. Yönetici paneli tasarımı ve spor salonu ekranları
+Arda Sönmez'in bu depodaki çalışmasıdır. API, aynı deponun `main` dalındadır.
