@@ -1,56 +1,18 @@
-// Üye, ders kaydı ve aidat isteklerinin adreslerini ve gönderilen veriyi tanımlar.
+// Üyeler, üyelik satışı, ödemeler ve giriş kayıtları.
 import { request } from '../api.js';
+const send = (method, path, body) => request(path, { method, body });
 
-// Üye listesi bu adresten alınır. Network'te getMembers olarak görünür.
-export function getMembers(options) {
-  return request('/api/members/getMembers', options);
-}
+export const getMembers = (options) => request('/api/members/getMembers', options);
+export const getMemberById = (id, options) => request(`/api/members/getMemberById/${id}`, options);
+export const createMember = (body) => send('POST', '/api/members/createMember', body);
+export const updateMember = (id, body) => send('PUT', `/api/members/updateMember/${id}`, body);
+export const setMemberActive = (id, isActive) => send('PUT', `/api/members/setMemberActive/${id}`, { isActive });
+export const sellMembership = (id, body) => send('POST', `/api/members/sellMembership/${id}`, body);
 
-export function getMemberById(memberId, options) {
-  return request(`/api/members/getMemberById/${memberId}`, options);
-}
+export const getPayments = (month, options) => request(`/api/memberships/getPayments?month=${month}`, options);
+export const addPayment = (membershipId, body) => send('POST', `/api/memberships/addPayment/${membershipId}`, body);
+export const cancelMembership = (membershipId) => send('POST', `/api/memberships/cancelMembership/${membershipId}`);
 
-// Yeni üyenin adı, POST isteğinin gövdesine yazılır.
-export function createMember(name) {
-  return request('/api/members/createMember', { method: 'POST', body: { name: name.trim() } });
-}
-
-export function updateMember(memberId, name) {
-  return request(`/api/members/updateMember/${memberId}`, {
-    method: 'PUT',
-    body: { name: name.trim() },
-  });
-}
-
-export function getMemberLessons(memberId, options) {
-  return request(`/api/members/getMemberLessons/${memberId}`, options);
-}
-
-export function updateMemberLessons(memberId, lessonTypeIds) {
-  return request(`/api/members/updateMemberLessons/${memberId}`, {
-    method: 'PUT',
-    body: { lessonTypeIds },
-  });
-}
-
-export function getMemberMonthlyFee(memberId, options) {
-  return request(`/api/members/getMemberMonthlyFee/${memberId}`, options);
-}
-
-export function updateMemberMonthlyFee(memberId, monthlyFee) {
-  return request(`/api/members/updateMemberMonthlyFee/${memberId}`, {
-    method: 'PUT',
-    body: { monthlyFee: Number(monthlyFee) },
-  });
-}
-
-export function getMemberDue(memberId, period, options) {
-  return request(`/api/members/getMemberDue/${memberId}/${period}`, options);
-}
-
-export function updateMemberDue(memberId, period, { amount, isPaid }) {
-  return request(`/api/members/updateMemberDue/${memberId}/${period}`, {
-    method: 'PUT',
-    body: { amount: Number(amount), isPaid },
-  });
-}
+export const getCheckIns = (options) => request('/api/check-ins/getCheckIns', options);
+export const createCheckIn = (memberId) => send('POST', '/api/check-ins/createCheckIn', { memberId });
+export const deleteCheckIn = (id) => send('DELETE', `/api/check-ins/deleteCheckIn/${id}`);

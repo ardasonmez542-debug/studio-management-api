@@ -1,85 +1,52 @@
-// Gerçek sunucuya bağlanmadan servislerin doğru adres, yöntem ve veriyle istek gönderdiğini sınar.
+// Servislerin doğru adres, yöntem ve gövdeyle istek gönderdiğini ve tarih yardımcılarını kontrol eder.
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { test } from 'node:test';
-import { API_URL, ApiError } from '../src/api.js';
-import { getDashboardSummary } from '../src/services/dashboard.service.js';
-import { getLessonTypes, getRooms } from '../src/services/catalog.service.js';
-import { createSession, getSessionById, getSessions, getTodaySessions, updateSession } from '../src/services/session.service.js';
-import { getTrainerFee, getTrainers, updateTrainerFee } from '../src/services/trainer.service.js';
-import {
-  createMember, getMemberById, getMemberDue, getMemberLessons, getMemberMonthlyFee, getMembers,
-  updateMember, updateMemberDue, updateMemberLessons, updateMemberMonthlyFee,
-} from '../src/services/member.service.js';
+import { addDays, money, request, searchKey, weekStart } from '../src/api.js';
+import * as members from '../src/services/member.service.js';
+import * as sessions from '../src/services/session.service.js';
+import * as catalog from '../src/services/catalog.service.js';
+import { login } from '../src/services/auth.service.js';
 
-const sessionValues = { date: '2026-12-17', time: '19:30', lessonTypeId: '2', roomId: '3', trainerId: '4' };
-const sessionBody = { date: '2026-12-17', time: '19.30', lessonTypeId: 2, roomId: 3, trainerId: 4 };
+globalThis.window = new EventTarget();
+let sent;
+const reply = (status, body) => { globalThis.fetch = async (url, options) => { sent = { url, ...options }; return new Response(body === undefined ? null : JSON.stringify(body), { status }); }; };
 
 const cases = [
-  ['dashboard summary', () => getDashboardSummary(), '/api/dashboard/getDashboardSummary'],
-  ['rooms', () => getRooms(), '/api/rooms/getRooms'],
-  ['lesson types', () => getLessonTypes(), '/api/lesson-types/getLessonTypes'],
-  ['trainers', () => getTrainers(), '/api/trainers/getTrainers'],
-  ['trainer fee', () => getTrainerFee(2), '/api/trainers/getTrainerFee/2'],
-  ['trainer fee update', () => updateTrainerFee(2, '400.25'), '/api/trainers/updateTrainerFee/2', 'PUT', { hourlyFee: 400.25 }],
-  ['today’s sessions', () => getTodaySessions(), '/api/sessions/getTodaySessions'],
-  ['all sessions', () => getSessions({ date: '', roomId: '' }), '/api/sessions/getSessions'],
-  ['filtered sessions', () => getSessions({ date: '2026-12-17', roomId: 3 }), '/api/sessions/getSessions?date=2026-12-17&roomId=3'],
-  ['session detail', () => getSessionById(3), '/api/sessions/getSessionById/3'],
-  ['session creation', () => createSession(sessionValues), '/api/sessions/createSession', 'POST', sessionBody],
-  ['session update', () => updateSession(3, sessionValues), '/api/sessions/updateSession/3', 'PUT', sessionBody],
-  ['members', () => getMembers(), '/api/members/getMembers'],
-  ['member detail', () => getMemberById(1), '/api/members/getMemberById/1'],
-  ['member creation', () => createMember('  Ada Yılmaz  '), '/api/members/createMember', 'POST', { name: 'Ada Yılmaz' }],
-  ['member update', () => updateMember(1, '  Ada Yılmaz  '), '/api/members/updateMember/1', 'PUT', { name: 'Ada Yılmaz' }],
-  ['member lessons', () => getMemberLessons(1), '/api/members/getMemberLessons/1'],
-  ['empty member lessons update', () => updateMemberLessons(1, []), '/api/members/updateMemberLessons/1', 'PUT', { lessonTypeIds: [] }],
-  ['member monthly fee', () => getMemberMonthlyFee(1), '/api/members/getMemberMonthlyFee/1'],
-  ['member monthly fee update', () => updateMemberMonthlyFee(1, '1200.5'), '/api/members/updateMemberMonthlyFee/1', 'PUT', { monthlyFee: 1200.5 }],
-  ['member period due', () => getMemberDue(1, '2026-12'), '/api/members/getMemberDue/1/2026-12'],
-  ['unpaid member period due update', () => updateMemberDue(1, '2026-12', { amount: '1200.5', isPaid: false }), '/api/members/updateMemberDue/1/2026-12', 'PUT', { amount: 1200.5, isPaid: false }],
+  ['giriş', () => login({ username: 'a', password: 'b' }), 'POST', '/api/auth/login', { username: 'a', password: 'b' }],
+  ['üyeler', () => members.getMembers(), 'GET', '/api/members/getMembers'],
+  ['paket satışı', () => members.sellMembership(3, { planId: 1 }), 'POST', '/api/members/sellMembership/3', { planId: 1 }],
+  ['arşiv', () => members.setMemberActive(3, false), 'PUT', '/api/members/setMemberActive/3', { isActive: false }],
+  ['ödeme', () => members.addPayment(9, { amount: 5 }), 'POST', '/api/memberships/addPayment/9', { amount: 5 }],
+  ['ödemeler', () => members.getPayments('2026-12'), 'GET', '/api/memberships/getPayments?month=2026-12'],
+  ['giriş kaydı', () => members.createCheckIn(4), 'POST', '/api/check-ins/createCheckIn', { memberId: 4 }],
+  ['program', () => sessions.getSessions('2026-12-21', '2026-12-27'), 'GET', '/api/sessions/getSessions?from=2026-12-21&to=2026-12-27'],
+  ['rezervasyon', () => sessions.bookMember(2, 4), 'POST', '/api/sessions/bookMember/2', { memberId: 4 }],
+  ['rezervasyon iptali', () => sessions.cancelBooking(2, 4), 'DELETE', '/api/sessions/cancelBooking/2/4'],
+  ['ders türü', () => catalog.classTypes.create({ name: 'Boks' }), 'POST', '/api/class-types/createClassType', { name: 'Boks' }],
+  ['paket durumu', () => catalog.setPlanActive(1, true), 'PUT', '/api/plans/setPlanActive/1', { isActive: true }],
 ];
-
-for (const [name, call, path, method = 'GET', body] of cases) {
-  test(name, async ({ mock }) => {
-    const transport = mock.method(globalThis, 'fetch', async () => Response.json({ id: 42 }));
-    assert.deepEqual(await call(), { id: 42 });
-    assert.equal(transport.mock.callCount(), 1);
-    const [url, options] = transport.mock.calls[0].arguments;
-    assert.equal(url, API_URL + path);
-    assert.equal(options.method, method);
-    assert.deepEqual(options.body === undefined ? undefined : JSON.parse(options.body), body);
-  });
-}
-
-test('read signals are forwarded to the shared transport', async ({ mock }) => {
-  let signal;
-  mock.method(globalThis, 'fetch', async (_url, options) => {
-    signal = options.signal;
-    return Response.json([]);
-  });
-  const controller = new AbortController();
-  await getMembers({ signal: controller.signal });
-  assert.equal(signal.aborted, false);
-  controller.abort();
-  assert.equal(signal.aborted, true);
+for (const [name, call, method, path, body] of cases) test(name, async () => {
+  reply(200, {});
+  await call();
+  assert.equal(sent.url, `http://localhost:5050${path}`);
+  assert.equal(sent.method, method);
+  assert.equal(sent.credentials, 'include');
+  assert.deepEqual(sent.body && JSON.parse(sent.body), body);
 });
-
-test('service errors preserve transport messages and validation details', async ({ mock }) => {
-  mock.method(globalThis, 'fetch', async () =>
-    Response.json({ title: 'Geçersiz istek', errors: { name: ['Ad zorunludur.'] } }, { status: 400 }),
-  );
-  await assert.rejects(createMember(''), (error) =>
-    error instanceof ApiError && error.status === 400 && error.details[0] === 'Ad zorunludur.',
-  );
+test('204 yanıtı hata değildir', async () => { reply(204); assert.equal(await catalog.rooms.remove(1), null); });
+test('409 mesajı kullanıcıya aktarılır', async () => { reply(409, { detail: 'Ders dolu.' }); await assert.rejects(sessions.bookMember(1, 1), { status: 409, message: 'Ders dolu.' }); });
+test('oturum bitince giriş ekranı istenir', async () => {
+  let signedOut = false;
+  window.addEventListener('gym:signed-out', () => { signedOut = true; }, { once: true });
+  reply(401, {});
+  await assert.rejects(request('/api/members/getMembers'), { status: 401 });
+  assert.equal(signedOut, true);
 });
-
-test('page and hook files do not own API endpoints or make requests directly', () => {
-  for (const directory of ['pages', 'hooks']) {
-    const url = new URL(`../src/${directory}/`, import.meta.url);
-    for (const name of readdirSync(url)) {
-      const source = readFileSync(new URL(name, url), 'utf8');
-      assert.doesNotMatch(source, /\/api\/|\brequest\s*\(|\bfetch\s*\(/, name);
-    }
-  }
+test('tarih ve arama yardımcıları', () => {
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(weekStart('2026-12-27'), '2026-12-21');
+  assert.equal(weekStart('2026-12-21'), '2026-12-21');
+  assert.equal(searchKey('IŞIL Çağ'), searchKey('ışıl çağ'));
+  assert.equal(searchKey('İrem'), 'irem');
+  assert.match(money(1500), /1\.500/);
 });

@@ -1,41 +1,16 @@
-# Studio Management UI
+# Forma Spor Salonu - Yönetici Paneli
 
-İzmir Tınaztepe Üniversitesi BPR215 dersinde kullanılan React + Vite stüdyo yönetim paneli. Genel Bakış, Ders Programı, Üyeler ve üye işlemleri, Salonlar, Eğitmenler ve Ders Türleri ekranlarını içerir.
+React ve Vite ile yazılmış yönetici arayüzü. Önce yandaki `studio-management-api` klasöründeki API'yi başlatın.
 
-## Yerelde çalıştırma
+```sh
+npm ci        # yalnızca ilk kurulumda
+npm run dev   # http://localhost:5173
+npm test
+npm run build
+```
 
-1. [Studio Management API](https://github.com/goncakoprulu/studio-management-api) projesini başlatın. Windows’ta Visual Studio’da `http` profilini seçin; terminalde proje klasöründen `dotnet run --launch-profile http` kullanabilirsiniz.
-2. [Swagger’ı açın](http://localhost:5050/swagger/index.html). `GET /api/dashboard/getDashboardSummary` isteğinin JSON döndürdüğünü kontrol edin.
-3. Node.js 22.12 veya üzeriyle bu deponun kökünde `npm ci`, ardından `npm run dev` çalıştırın. Paneli [localhost:5173](http://localhost:5173) adresinde açın.
-4. API başka adreste çalışıyorsa `.env.example` dosyasını örnek alıp `.env.local` dosyasında `VITE_API_URL` değerini değiştirin ve Vite’ı yeniden başlatın. Bu adrese `/api` veya `/swagger` eklemeyin. Frontend adresi değişirse API’nin izinli CORS adreslerini de kontrol edin.
-
-Üretim derlemesini kontrol etmek için: `npm run build`.
-
-### Önceki sürümden geçiş
-
-API ve UI depolarını birlikte güncelleyin. Çalışan API’yi durdurup güncel sürümü yeniden başlatın; ardından UI’ı yeniden çalıştırın. UI yalnızca işlem adı açıkça yazan adresleri kullanır. Örneğin üye listesi `GET /api/members/getMembers` isteğiyle gelir. Eski kısa adres için bir yedek istek gönderilmez.
-
-Doğrulamak için Swagger’da `GET /api/members/getMembers` isteğini çalıştırın. Ardından tarayıcıda **Network → Fetch/XHR** açıkken **Üyeler** sayfasını açın. Aynı isteği seçip **Response** içindeki üyeleri ekrandaki listeyle karşılaştırın. Bu kontrolü API’nin yerel çalışma modunda yapın; herkese açık demo modu üye listesini göstermez.
-
-
-## Dosya düzeni
-
-- `src/pages/`: Sayfaların içerikleri ve ekran akışları.
-- `src/layouts/DashboardLayout.jsx`: Üst menü, sayfa içeriği ve footer için ortak yerleşim.
-- `src/components/`: TopNav, DayBoard (salon ve saat panosu), Drawer (sağdan açılan form) ve ScheduleTable gibi tekrar kullanılan parçalar.
-- `src/services/`: İstek adresleri, HTTP yöntemleri ve gönderilecek veri; her konu kendi servisinde.
-  - `dashboard.service.js` genel bakış özetini, `session.service.js` ders programını ve oturum işlemlerini yönetir.
-  - `member.service.js` üyeler, ders kayıtları ve aidatları; `trainer.service.js` eğitmenleri ve ücretlerini yönetir.
-  - `catalog.service.js` salonları ve ders türlerini listeler.
-- `src/api.js`: Ortak API adresi, HTTP isteği ve hata işleme.
-- `src/hooks/useResource.js`: Bir servis fonksiyonunu çalıştırır; yükleme, hata, iptal ve yenileme durumlarını yönetir.
-- `src/styles.css`: Renk, tipografi, yerleşim ve dar ekran kuralları.
-
-Örneğin üye listesini takip etmek için `MembersPage.jsx` → `getMembers()` (`member.service.js`) → `request()` (`api.js`) yolunu izleyin. Tarayıcıda Geliştirici Araçları → Network → Fetch/XHR bölümünde üye listesi için `GET /api/members/getMembers`, tek üye için `GET /api/members/getMemberById/1`, yeni üye için `POST /api/members/createMember` görünür. Servis adı ile URL’deki işlem adı aynıdır. Yeni bir istek eklerken adresi sayfaya değil ilgili servise yazın. Servis sözleşmesini kontrol etmek için `npm test` çalıştırın.
-
-## Genel Bakış’ta hızlı işlemler
-
-- **Yeni oturum** ve **Yeni üye** bağlantıları ilgili formu açar.
-- **Bugünkü dersler** panosu dersleri salona ve başlangıç saatine göre yerleştirir; dar ekranda listeye dönüşür. Ders süresi API'de tutulmadığı için gösterilmez.
-- Üst bölüm, Türkiye saatine göre sıradaki dersi gösterir.
-- Üye listesindeki arama, ad veya tam üye numarasıyla çalışır.
+- `src/pages/`: ekranlar. Dört yönetim listesi (paket, eğitmen, salon, ders türü) `CatalogPage.jsx` içindedir.
+- `src/components/`: yan menü, form, sağdan açılan panel, grafik ve üye arama.
+- `src/services/`: API adresleri. Servis fonksiyonları, API'deki işlem adlarını taşır.
+- `src/gym.js`: salonun adı. Tarayıcı sekmesindeki ilk başlık `index.html` içindedir.
+- API başka adresteyse `.env.local` dosyasına `VITE_API_URL` yazın.

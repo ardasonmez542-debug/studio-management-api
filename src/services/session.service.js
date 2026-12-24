@@ -1,38 +1,9 @@
-// Ders oturumlarını okur, oluşturur ve günceller; program filtrelerini API’ye iletir.
+// Ders programı ve rezervasyonlar.
 import { request } from '../api.js';
-
-export function getTodaySessions(options) {
-  return request('/api/sessions/getTodaySessions', options);
-}
-
-export function getSessions({ date, roomId } = {}, options) {
-  // Tarih veya salon seçilmişse adrese filtre olarak eklenir.
-  const query = new URLSearchParams();
-  if (date) query.set('date', date);
-  if (roomId) query.set('roomId', roomId);
-  const suffix = query.size ? `?${query}` : '';
-  return request(`/api/sessions/getSessions${suffix}`, options);
-}
-
-export function getSessionById(id, options) {
-  return request(`/api/sessions/getSessionById/${id}`, options);
-}
-
-// Formdaki saati ve numaraları API’nin beklediği biçime çevirir.
-function toSessionBody(values) {
-  return {
-    date: values.date,
-    time: values.time.replace(':', '.'),
-    lessonTypeId: Number(values.lessonTypeId),
-    roomId: Number(values.roomId),
-    trainerId: Number(values.trainerId),
-  };
-}
-
-export function createSession(values) {
-  return request('/api/sessions/createSession', { method: 'POST', body: toSessionBody(values) });
-}
-
-export function updateSession(id, values) {
-  return request(`/api/sessions/updateSession/${id}`, { method: 'PUT', body: toSessionBody(values) });
-}
+export const getSessions = (from, to, options) => request(`/api/sessions/getSessions?from=${from}&to=${to}`, options);
+export const createSession = (body) => request('/api/sessions/createSession', { method: 'POST', body });
+export const updateSession = (id, body) => request(`/api/sessions/updateSession/${id}`, { method: 'PUT', body });
+export const deleteSession = (id) => request(`/api/sessions/deleteSession/${id}`, { method: 'DELETE' });
+export const getAttendees = (id, options) => request(`/api/sessions/getAttendees/${id}`, options);
+export const bookMember = (id, memberId) => request(`/api/sessions/bookMember/${id}`, { method: 'POST', body: { memberId } });
+export const cancelBooking = (id, memberId) => request(`/api/sessions/cancelBooking/${id}/${memberId}`, { method: 'DELETE' });

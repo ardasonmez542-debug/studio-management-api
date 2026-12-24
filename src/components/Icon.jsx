@@ -1,7 +1,13 @@
 // Bir simge adı alır ve karşılık gelen SVG çizimini gösterir.
 const paths = {
-  studio: 'M2 17c5-1 6-3 9-8 2-3 5-4 8-3l3 2M2 21c5-1 8-3 12-8 2-3 4-4 8-4',
-  'member-add': 'M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M3 21v-2a4 4 0 0 1 4-4h6m6-4v8m-4-4h8',
+  gym: 'M4 9v6 M7 6v12 M17 6v12 M20 9v6 M7 12h10',
+  door: 'M14 4h5v16h-5 M4 12h11 m-4-4 4 4-4 4',
+  plans: 'M4 7h16v4a2 2 0 0 0 0 4v2H4v-2a2 2 0 0 0 0-4z M14 7v10',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14 M16 16l5 5',
+  back: 'M19 12H5 m6 6-6-6 6-6',
+  next: 'm9 6 6 6-6 6',
+  prev: 'm15 6-6 6 6 6',
+  logout: 'M10 4H5v16h5 M9 12h11 m-4-4 4 4-4 4',
   arrow: 'M5 12h14m-6-6 6 6-6 6',
   home: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   rooms: 'M4 21V3h13v18 M2 21h20 M8 7h5 M8 11h5 M13 16v1',

@@ -1,151 +1,41 @@
-// Üye listesini, aramayı ve üye ekleme veya düzenleme ekranını yönetir.
-import { useCallback, useState } from 'react';
-import { createMember, getMemberById, getMembers, updateMember } from '../services/member.service.js';
+import { useState } from 'react';
 import useResource from '../hooks/useResource.js';
+import { money, shortDate } from '../api.js';
 import { PageHeading, Resource } from '../components/Feedback.jsx';
-import EditForm, { nameField } from '../components/EditForm.jsx';
+import { findMembers, memberStatus, notify, Status } from '../components/Bits.jsx';
 import Drawer from '../components/Drawer.jsx';
+import EditForm from '../components/EditForm.jsx';
 import Icon from '../components/Icon.jsx';
+import { memberBody, memberFields } from '../components/memberFields.js';
+import { createMember, getMembers } from '../services/member.service.js';
 
-function MemberEditor({ id, onSaved, onCancel }) {
-  const loadMember = useCallback((options) => getMemberById(id, options), [id]);
-  const member = useResource(id ? loadMember : null);
-  const form = (data) => (
-    <EditForm
-      initial={{ name: data.name }}
-      fields={[nameField]}
-      label={id ? 'Üyeyi güncelle' : 'Üyeyi ekle'}
-      onCancel={onCancel}
-      onSave={async (values) => {
-        // Üye numarası varsa mevcut kaydı güncelleriz, yoksa yeni üye ekleriz.
-        const saved = await (id ? updateMember(id, values.name) : createMember(values.name));
-        onSaved(saved);
-      }}
-    />
-  );
-  return (
-    <Drawer title={id ? 'Üye bilgilerini düzenle' : 'Yeni üye'} onClose={onCancel}>
-      {id ? <Resource resource={member}>{form}</Resource> : form({ name: '' })}
-    </Drawer>
-  );
-}
-export default function MembersPage({ startCreating = false }) {
-  // Sayfa listeyi getMembers ile ister; yükleme ve hata durumlarını useResource izler.
+const filters = [['all', 'Tümü', (x) => x.isActive], ['active', 'Aktif', (x) => x.isActive && x.status === 'active'],
+  ['inactive', 'Üyeliği olmayan', (x) => x.isActive && x.status !== 'active'], ['debt', 'Borcu olan', (x) => x.balance > 0], ['archived', 'Arşiv', (x) => !x.isActive]];
+
+export default function MembersPage({ param }) {
   const members = useResource(getMembers);
   const [query, setQuery] = useState('');
-  const [editing, setEditing] = useState(startCreating ? {} : null);
-  const [notice, setNotice] = useState('');
-  return (
-    <>
-      <PageHeading
-        title="Üyeler"
-        description="Üye bilgilerini görüntüleyin, yeni üyelerinizi kaydedin."
-      >
-        <button className="button secondary" onClick={members.reload}>
-          <Icon name="refresh" size={17} />
-          Yenile
-        </button>
-        <button
-          className="button primary"
-          onClick={() => {
-            setEditing({});
-            setNotice('');
-          }}
-        >
-          <Icon name="plus" size={18} />
-          Yeni üye
-        </button>
-      </PageHeading>
-      {notice && (
-        <p className="success" role="status">
-          {notice}
-        </p>
-      )}
-      {editing && (
-        <MemberEditor
-          key={editing.id || 'new'}
-          id={editing.id}
-          onCancel={() => setEditing(null)}
-          onSaved={(member) => {
-            setEditing(null);
-            setQuery('');
-            setNotice(`${member.name} kaydedildi.`);
-            // Kayıt başarılı olunca listeyi API'den yeniden alırız.
-            members.reload();
-          }}
-        />
-      )}
-      <section className="panel">
-        <div className="panel-heading">
-          <h2>Üye listesi</h2>
-          <label className="field search-field">
-            <span>Üye ara</span>
-            <input
-              type="search"
-              placeholder="Ad veya üye no…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
+  const [filter, setFilter] = useState('all');
+  return <>
+    <PageHeading title="Üyeler"><a className="button primary" href="#members/new"><Icon name="plus" />Yeni üye</a></PageHeading>
+    <Resource resource={members} empty="İlk üyeyi Yeni üye düğmesiyle ekleyin.">{(data) => {
+      const rows = findMembers(data.filter(filters.find(([id]) => id === filter)[2]), query);
+      return <>
+        <div className="toolbar">
+          <label className="search"><span className="visually-hidden">Üye ara</span><Icon name="search" /><input type="search" placeholder="Ad veya telefon" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+          <div className="segments" role="group" aria-label="Üye filtresi">{filters.map(([id, label, test]) => <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label} <span>{data.filter(test).length}</span></button>)}</div>
         </div>
-        <Resource
-          resource={members}
-          empty="Henüz üye bulunmuyor. Yeni üye butonuyla ilk kaydı oluşturabilirsiniz."
-        >
-          {(data) => {
-            const term = query.trim().replace(/^#/, '').toLocaleLowerCase('tr-TR');
-            const filtered = data.filter(
-              (member) =>
-                member.name.toLocaleLowerCase('tr-TR').includes(term) || String(member.id) === term,
-            );
-            return filtered.length ? (
-              <div className="table-scroll" role="region" aria-label="Üye listesi" tabIndex="0">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Üye</th>
-                      <th>Üye no</th>
-                      <th>İşlemler</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map((member) => (
-                      <tr key={member.id}>
-                        <td><span className="person"><span className="initial" aria-hidden="true">{member.name.slice(0, 1)}</span>{member.name}</span></td>
-                        <td>#{member.id}</td>
-                        <td>
-                          <div className="row-actions">
-                            <button
-                              className="text-button"
-                              onClick={() => {
-                                setEditing(member);
-                                setNotice('');
-                              }}
-                              aria-label={`${member.name} bilgilerini düzenle`}
-                            >
-                              Düzenle
-                            </button>
-                            <a className="text-button" href={`#registrations/${member.id}`}>
-                              Ders kayıtları
-                            </a>
-                            <a className="text-button" href={`#dues/${member.id}`}>
-                              Aidatlar
-                            </a>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="feedback empty" role="status">
-                Aramanızla eşleşen üye bulunamadı.
-              </div>
-            );
-          }}
-        </Resource>
-      </section>
-    </>
-  );
+        {rows.length === 0 ? <div className="feedback"><strong>Eşleşen üye yok</strong><p>Aramayı veya filtreyi değiştirin.</p></div>
+          : <div className="table-panel"><table className="stack-table"><thead><tr><th>Üye</th><th>Durum</th><th>Paket</th><th>Bitiş</th><th className="num">Borç</th></tr></thead>
+            <tbody>{rows.map((x) => <tr key={x.id}><td><a className="row-link" href={`#members/${x.id}`}><strong>{x.name}</strong></a><small>{x.phone}</small></td><td data-label="Durum"><Status value={memberStatus(x)} /></td><td data-label="Paket">{x.membership?.plan || '-'}</td><td data-label="Bitiş">{x.membership ? shortDate(x.membership.endsOn) : '-'}</td><td data-label="Borç" className="num">{x.balance > 0 ? <strong>{money(x.balance)}</strong> : '-'}</td></tr>)}</tbody></table></div>}
+      </>;
+    }}</Resource>
+    {param === 'new' && <Drawer title="Yeni üye" onClose={() => { window.location.hash = 'members'; }}>
+      <EditForm label="Üyeyi kaydet" initial={{ name: '', phone: '', email: '', notes: '' }} fields={memberFields} onSave={async (values) => {
+        const member = await createMember(memberBody(values));
+        notify(`${member.name} eklendi. Şimdi paket satabilirsiniz.`);
+        window.location.hash = `members/${member.id}`;
+      }} />
+    </Drawer>}
+  </>;
 }
