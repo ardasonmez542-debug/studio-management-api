@@ -1,7 +1,23 @@
 # Forma Spor Salonu - API
 
 .NET 10 Web API. Üyelik, ödeme, giriş kaydı, ders programı ve rezervasyonları yönetir.
-Arayüz yandaki `studio-management-ui` klasöründedir (`spor-salonu` dalı).
+Arayüz, bu deponun `arayuz` dalındadır; bilgisayarda yandaki `studio-management-ui` klasöründe durur.
+
+## Kaynak ve katkılar
+
+Bu depo, Gonca Köprülü'nün
+[studio-management-api](https://github.com/goncakoprulu/studio-management-api) ve
+[studio-management-starter](https://github.com/goncakoprulu/studio-management-starter)
+ders projelerine dayanır; katmanlı mimari ve başlangıç kodu ona aittir. Arda Sönmez'in bu depodaki
+çalışması, projeyi üyelik, ödeme, giriş kaydı ve rezervasyon içeren bir spor salonu sistemine dönüştürür.
+
+## Kaynak ve katkılar
+
+Bu depo, Gonca Köprülü'nün
+[studio-management-api](https://github.com/goncakoprulu/studio-management-api)
+projesine dayanır; API'nin mimarisi ve kodu ona aittir. Arda Sönmez'in bu
+depodaki katkıları: macOS doğrulama betiği (`scripts/verify_mac.py`),
+[test sonuçları](TEST-RESULTS.md) ve [sunum notları](SUNUM-RAPORU.md).
 
 ## Çalıştırma
 
