@@ -1,7 +1,8 @@
 // Servislerin doğru adres, yöntem ve gövdeyle istek gönderdiğini ve tarih yardımcılarını kontrol eder.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, money, request, searchKey, weekStart } from '../src/api.js';
+import { get } from '../src/api.js';
+import { addDays, lastMonths, money, searchKey, weekStart } from '../src/format.js';
 import * as members from '../src/services/member.service.js';
 import * as sessions from '../src/services/session.service.js';
 import * as catalog from '../src/services/catalog.service.js';
@@ -9,7 +10,13 @@ import { login } from '../src/services/auth.service.js';
 
 globalThis.window = new EventTarget();
 let sent;
-const reply = (status, body) => { globalThis.fetch = async (url, options) => { sent = { url, ...options }; return new Response(body === undefined ? null : JSON.stringify(body), { status }); }; };
+// Gerçek API yerine geçer: isteği saklar ve istenen yanıtı döndürür.
+function reply(status, body) {
+  globalThis.fetch = async (url, options) => {
+    sent = { url, ...options };
+    return new Response(body === undefined ? null : JSON.stringify(body), { status });
+  };
+}
 
 const cases = [
   ['giriş', () => login({ username: 'a', password: 'b' }), 'POST', '/api/auth/login', { username: 'a', password: 'b' }],
@@ -39,7 +46,7 @@ test('oturum bitince giriş ekranı istenir', async () => {
   let signedOut = false;
   window.addEventListener('gym:signed-out', () => { signedOut = true; }, { once: true });
   reply(401, {});
-  await assert.rejects(request('/api/members/getMembers'), { status: 401 });
+  await assert.rejects(get('/api/members/getMembers'), { status: 401 });
   assert.equal(signedOut, true);
 });
 test('tarih ve arama yardımcıları', () => {
@@ -49,4 +56,5 @@ test('tarih ve arama yardımcıları', () => {
   assert.equal(searchKey('IŞIL Çağ'), searchKey('ışıl çağ'));
   assert.equal(searchKey('İrem'), 'irem');
   assert.match(money(1500), /1\.500/);
+  assert.equal(lastMonths(12).length, 12);
 });

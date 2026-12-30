@@ -1,8 +1,8 @@
-// Yönetici girişini denetler ve adresin # sonrasına göre sayfayı seçer.
+// Uygulamanın iskeleti: yönetici girişini denetler, menüyü ve adrese uygun sayfayı gösterir.
 import { useEffect, useState } from 'react';
-import Sidebar, { navigation } from './components/Sidebar.jsx';
+import Sidebar, { pageLabel } from './components/Sidebar.jsx';
 import Icon from './components/Icon.jsx';
-import { Notice } from './components/Bits.jsx';
+import Notice from './components/Notice.jsx';
 import { ErrorMessage } from './components/Feedback.jsx';
 import { GYM_NAME } from './gym.js';
 import { getCurrentAdmin, logout } from './services/auth.service.js';
@@ -15,50 +15,95 @@ import SessionsPage from './pages/SessionsPage.jsx';
 import PaymentsPage from './pages/PaymentsPage.jsx';
 import CatalogPage from './pages/CatalogPage.jsx';
 
-const pages = { home: HomePage, 'check-in': CheckInPage, members: MembersPage, sessions: SessionsPage, payments: PaymentsPage };
-const catalogs = ['plans', 'trainers', 'rooms', 'class-types'];
+// Sayfa, adresin # işaretinden sonraki bölümüdür: #members, #members/12, #sessions
 const currentRoute = () => window.location.hash.slice(1) || 'home';
+
+function CurrentPage({ route }) {
+  const [page, param] = route.split('/');
+
+  if (page === 'home') return <HomePage />;
+  if (page === 'check-in') return <CheckInPage />;
+  if (page === 'members') {
+    const isMemberId = /^\d+$/.test(param);
+    return isMemberId ? <MemberPage id={Number(param)} /> : <MembersPage isAdding={param === 'new'} />;
+  }
+  if (page === 'sessions') return <SessionsPage />;
+  if (page === 'payments') return <PaymentsPage />;
+  if (['plans', 'trainers', 'rooms', 'class-types'].includes(page)) return <CatalogPage kind={page} />;
+
+  return (
+    <div className="feedback">
+      <strong>Sayfa bulunamadı</strong>
+      <p><a className="link" href="#home">Genel Bakış’a dön</a></p>
+    </div>
+  );
+}
 
 export default function App() {
   const [route, setRoute] = useState(currentRoute);
   const [menuOpen, setMenuOpen] = useState(false);
-  // undefined: henüz sorulmadı, null: giriş yok
-  const [admin, setAdmin] = useState(undefined);
+  const [admin, setAdmin] = useState(undefined); // undefined: henüz sorulmadı, null: giriş yok
   const [error, setError] = useState(null);
 
-  const checkSession = () => {
+  // Sayfa açılınca API'ye "oturum açık mı?" diye sorulur.
+  async function checkSession() {
     setError(null);
-    getCurrentAdmin().then(setAdmin).catch((failure) => (failure.status === 401 ? setAdmin(null) : setError(failure)));
-  };
+    try {
+      setAdmin(await getCurrentAdmin());
+    } catch (failure) {
+      if (failure.status === 401) setAdmin(null);
+      else setError(failure);
+    }
+  }
+
+  async function signOut() {
+    try {
+      await logout();
+      setAdmin(null);
+    } catch (failure) {
+      setError(failure);
+    }
+  }
+
   useEffect(() => {
-    const navigate = () => { setRoute(currentRoute()); window.scrollTo(0, 0); };
-    const signedOut = () => setAdmin(null);
-    window.addEventListener('hashchange', navigate);
-    window.addEventListener('gym:signed-out', signedOut);
+    const showRoute = () => {
+      setRoute(currentRoute());
+      window.scrollTo(0, 0);
+    };
+    const showLogin = () => setAdmin(null);
+
+    window.addEventListener('hashchange', showRoute);
+    window.addEventListener('gym:signed-out', showLogin); // api.js, oturum bitince gönderir
     checkSession();
-    return () => { window.removeEventListener('hashchange', navigate); window.removeEventListener('gym:signed-out', signedOut); };
+    return () => {
+      window.removeEventListener('hashchange', showRoute);
+      window.removeEventListener('gym:signed-out', showLogin);
+    };
   }, []);
 
-  const [page, param] = route.split('/');
-  const label = navigation.flatMap((x) => x.items).find(([id]) => id === page)?.[1];
-  useEffect(() => { document.title = `${admin ? label || 'Sayfa bulunamadı' : 'Yönetici girişi'} · ${GYM_NAME}`; }, [label, admin]);
+  const page = route.split('/')[0];
+  const title = admin ? pageLabel(page) || 'Sayfa bulunamadı' : 'Yönetici girişi';
+  useEffect(() => {
+    document.title = `${title} · ${GYM_NAME}`;
+  }, [title]);
 
   if (error) return <div className="centered"><ErrorMessage error={error} retry={checkSession} /></div>;
   if (admin === undefined) return <div className="centered" role="status">Panel açılıyor…</div>;
   if (admin === null) return <LoginPage onLogin={setAdmin} />;
 
-  const Page = pages[page];
-  let content;
-  if (page === 'members' && /^\d+$/.test(param || '')) content = <MemberPage key={param} id={Number(param)} />;
-  else if (Page) content = <Page key={route} param={param} />;
-  else if (catalogs.includes(page)) content = <CatalogPage key={page} kind={page} />;
-  else content = <div className="feedback"><strong>Sayfa bulunamadı</strong><p><a className="link" href="#home">Genel Bakış’a dön</a></p></div>;
-
-  return <div className="shell">
-    <header className="mobile-bar"><button type="button" className="icon-button" aria-label="Menü" aria-expanded={menuOpen} aria-controls="sidebar" onClick={() => setMenuOpen((x) => !x)}><Icon name={menuOpen ? 'close' : 'menu'} /></button><span>{GYM_NAME}</span></header>
-    <Sidebar page={page} admin={admin} open={menuOpen} onNavigate={() => setMenuOpen(false)}
-      onLogout={() => logout().then(() => setAdmin(null)).catch(setError)} />
-    <main>{content}</main>
-    <Notice />
-  </div>;
+  return (
+    <div className="shell">
+      <header className="mobile-bar">
+        <button type="button" className="icon-button" aria-label="Menü" aria-expanded={menuOpen} aria-controls="sidebar" onClick={() => setMenuOpen(!menuOpen)}>
+          <Icon name={menuOpen ? 'close' : 'menu'} />
+        </button>
+        <span>{GYM_NAME}</span>
+      </header>
+      <Sidebar page={page} admin={admin} open={menuOpen} onNavigate={() => setMenuOpen(false)} onLogout={signOut} />
+      <main>
+        <CurrentPage key={route} route={route} />
+      </main>
+      <Notice />
+    </div>
+  );
 }

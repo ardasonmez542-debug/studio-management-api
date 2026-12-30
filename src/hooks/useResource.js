@@ -1,41 +1,38 @@
-// Servisi çalıştırır, dönen veriyi veya hatayı saklar, veriyi yeniler.
+// Sayfanın verisini API'den getirir: { data, error, loading, reload }
 import { useEffect, useState } from 'react';
 
+const EMPTY = { load: null, data: null, error: null };
+
 export default function useResource(load) {
-  const [revision, setRevision] = useState(0);
-  const [state, setState] = useState({
-    load: null,
-    revision: -1,
-    loading: true,
-    data: null,
-    error: null,
-  });
+  // Sonucun yanında onu getiren "load" da saklanır; ay veya hafta değişince eski sonuç gösterilmez.
+  const [result, setResult] = useState(EMPTY);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    if (!load) return;
     const controller = new AbortController();
-    // Aynı liste yenilenirken eski veri ekranda kalır; sayfa yanıp sönmez.
-    setState((old) => ({ load, revision, loading: true, data: old.load === load ? old.data : null, error: null }));
-    // Let React's development cleanup cancel the effect before a request starts.
-    queueMicrotask(async () => {
-      if (controller.signal.aborted) return;
+    const save = (data, error) => {
+      if (!controller.signal.aborted) setResult({ load, data, error });
+    };
 
-      try {
-        const data = await load({ signal: controller.signal });
-        if (!controller.signal.aborted)
-          setState({ load, revision, loading: false, data, error: null });
-      } catch (error) {
-        if (!controller.signal.aborted)
-          setState({ load, revision, loading: false, data: null, error });
-      }
-    });
-    // Sayfadan çıkınca veya yükleme değişince önceki istek iptal edilir.
+    load({ signal: controller.signal })
+      .then((data) => save(data, null))
+      .catch((error) => save(null, error));
+
+    // Sayfadan çıkınca yarım kalan istek iptal edilir.
     return () => controller.abort();
-  }, [load, revision]);
+  }, [load, version]);
 
-  const current =
-    load && state.load === load
-      ? { loading: state.loading, data: state.data, error: state.error }
-      : { loading: Boolean(load), data: null, error: null };
-  return { ...current, reload: () => setRevision((v) => v + 1) };
+  function reload() {
+    // Hatadan sonra yeniden "yükleniyor" yazısı çıkar; normal yenilemede eski veri ekranda kalır.
+    if (result.error) setResult(EMPTY);
+    setVersion((old) => old + 1);
+  }
+
+  const loading = result.load !== load;
+  return {
+    data: loading ? null : result.data,
+    error: loading ? null : result.error,
+    loading,
+    reload,
+  };
 }

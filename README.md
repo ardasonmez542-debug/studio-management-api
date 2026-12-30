@@ -9,9 +9,12 @@ npm test
 npm run build
 ```
 
-- `src/pages/`: ekranlar. Dört yönetim listesi (paket, eğitmen, salon, ders türü) `CatalogPage.jsx` içindedir.
-- `src/components/`: yan menü, form, sağdan açılan panel, grafik ve üye arama.
+- `src/App.jsx`: giriş denetimi, menü ve adrese göre sayfa seçimi.
+- `src/pages/`: ekranlar. Dört yönetim listesi (paket, eğitmen, salon, ders türü) `CatalogPage.jsx` ile gösterilir, farkları `catalogs.jsx` içindedir.
+- `src/components/`: ortak parçalar; üye ve ders parçaları `member/` ve `session/` klasörlerindedir.
 - `src/services/`: API adresleri. Servis fonksiyonları, API'deki işlem adlarını taşır.
+- `src/hooks/useResource.js`: veriyi getirir; yükleniyor ve hata durumlarını tutar.
+- `src/api.js`: isteği gönderir. `src/format.js`: tarih, para ve arama yardımcıları.
 - `src/gym.js`: salonun adı. Tarayıcı sekmesindeki ilk başlık `index.html` içindedir.
 - API başka adresteyse `.env.local` dosyasına `VITE_API_URL` yazın.
 

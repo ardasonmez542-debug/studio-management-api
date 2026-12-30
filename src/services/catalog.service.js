@@ -1,13 +1,31 @@
-// Paketler, salonlar, eğitmenler ve ders türleri.
-import { request } from '../api.js';
-const catalog = (path, one, many) => ({
-  list: (options) => request(`/api/${path}/get${many}`, options),
-  create: (body) => request(`/api/${path}/create${one}`, { method: 'POST', body }),
-  update: (id, body) => request(`/api/${path}/update${one}/${id}`, { method: 'PUT', body }),
-  remove: (id) => request(`/api/${path}/delete${one}/${id}`, { method: 'DELETE' }),
-});
-export const plans = catalog('plans', 'Plan', 'Plans');
-export const setPlanActive = (id, isActive) => request(`/api/plans/setPlanActive/${id}`, { method: 'PUT', body: { isActive } });
-export const rooms = catalog('rooms', 'Room', 'Rooms');
-export const trainers = catalog('trainers', 'Trainer', 'Trainers');
-export const classTypes = catalog('class-types', 'ClassType', 'ClassTypes');
+// Yönetim bölümündeki dört liste. Hepsinde aynı işlemler vardır: list, create, update, remove.
+import { get, post, put, remove } from '../api.js';
+
+export const plans = {
+  list: (options) => get('/api/plans/getPlans', options),
+  create: (body) => post('/api/plans/createPlan', body),
+  update: (id, body) => put(`/api/plans/updatePlan/${id}`, body),
+};
+// Paket silinmez, satışa kapatılır.
+export const setPlanActive = (id, isActive) => put(`/api/plans/setPlanActive/${id}`, { isActive });
+
+export const trainers = {
+  list: (options) => get('/api/trainers/getTrainers', options),
+  create: (body) => post('/api/trainers/createTrainer', body),
+  update: (id, body) => put(`/api/trainers/updateTrainer/${id}`, body),
+  remove: (id) => remove(`/api/trainers/deleteTrainer/${id}`),
+};
+
+export const rooms = {
+  list: (options) => get('/api/rooms/getRooms', options),
+  create: (body) => post('/api/rooms/createRoom', body),
+  update: (id, body) => put(`/api/rooms/updateRoom/${id}`, body),
+  remove: (id) => remove(`/api/rooms/deleteRoom/${id}`),
+};
+
+export const classTypes = {
+  list: (options) => get('/api/class-types/getClassTypes', options),
+  create: (body) => post('/api/class-types/createClassType', body),
+  update: (id, body) => put(`/api/class-types/updateClassType/${id}`, body),
+  remove: (id) => remove(`/api/class-types/deleteClassType/${id}`),
+};
