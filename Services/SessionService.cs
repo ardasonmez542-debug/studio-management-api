@@ -9,80 +9,193 @@ namespace StudioManagement.Services;
 // Ders programı ve rezervasyonlar. Salon ile eğitmen çakışmalarını ve kontenjanı denetler.
 public class SessionService(IGymRepository repository, MemberService members, GymClock clock)
 {
-    public IReadOnlyList<SessionDto> GetSessions(DateOnly from, DateOnly to)
+    // ---- Dersler ----
+    public List<SessionDto> GetSessions(DateOnly from, DateOnly to)
     {
-        if (to < from || to.DayNumber - from.DayNumber > 62) throw new ValidationException("Tarih aralığı 0-62 gün olmalıdır.");
+        var days = to.DayNumber - from.DayNumber;
+        if (days < 0 || days > 62) throw new ValidationException("Tarih aralığı 0-62 gün olmalıdır.");
         return ToDtos(repository.GetSessions(from, to));
     }
-    public SessionDto GetSession(int id) => ToDtos([Require(id)])[0];
 
-    public SessionDto Save(int id, SessionRequest request)
+    public SessionDto GetSession(int id)
     {
-        if (id != 0) Require(id);
-        var date = request.Date!.Value;
-        if (date < clock.Today.AddYears(-1) || date > clock.Today.AddYears(1)) throw new ValidationException("Ders tarihi bugünden en fazla bir yıl uzakta olabilir.");
-        var time = TimeOnly.ParseExact(request.Time, "HH:mm", CultureInfo.InvariantCulture);
-        var start = Minutes(time);
-        var end = start + request.DurationMinutes;
-        if (end >= 24 * 60) throw new ValidationException("Ders aynı gün içinde bitmelidir.");
-        var room = repository.GetRooms().FirstOrDefault(x => x.Id == request.RoomId) ?? throw new ValidationException("Seçilen salon mevcut değil.");
-        if (repository.GetTrainers().All(x => x.Id != request.TrainerId)) throw new ValidationException("Seçilen eğitmen mevcut değil.");
-        if (repository.GetClassTypes().All(x => x.Id != request.ClassTypeId)) throw new ValidationException("Seçilen ders türü mevcut değil.");
-        if (request.Capacity > room.Capacity) throw new ValidationException($"Kontenjan, {room.Name} kapasitesini ({room.Capacity}) aşamaz.");
-        var booked = id == 0 ? 0 : repository.GetBookings().Count(x => x.SessionId == id);
-        if (request.Capacity < booked) throw new ConflictException($"Derste {booked} rezervasyon var; kontenjan bunun altına inemez.");
-
-        foreach (var other in repository.GetSessions(date, date).Where(x => x.Id != id))
-        {
-            if (Minutes(other.StartsAt) >= end || start >= Minutes(other.StartsAt) + other.DurationMinutes) continue;
-            if (other.RoomId == request.RoomId) throw new ConflictException($"{room.Name} bu saatte dolu ({other.StartsAt:HH:mm} dersi).");
-            if (other.TrainerId == request.TrainerId) throw new ConflictException($"Eğitmenin bu saatte başka dersi var ({other.StartsAt:HH:mm}).");
-        }
-        return GetSession(repository.SaveSession(new Session(id, date, time, request.DurationMinutes,
-            request.ClassTypeId, request.RoomId, request.TrainerId, request.Capacity)).Id);
+        return ToDtos([Require(id)]).Single();
     }
-    public void Delete(int id) => repository.DeleteSession(id);
 
-    public IReadOnlyList<PersonDto> GetAttendees(int sessionId)
+    // Üyenin bugünden sonraki rezervasyonları.
+    public List<SessionDto> GetUpcomingForMember(int memberId)
+    {
+        var sessionIds = repository.GetBookings()
+            .Where(booking => booking.MemberId == memberId)
+            .Select(booking => booking.SessionId)
+            .ToHashSet();
+        var upcoming = repository.GetSessions(from: clock.Today)
+            .Where(session => sessionIds.Contains(session.Id))
+            .ToList();
+        return ToDtos(upcoming);
+    }
+
+    public SessionDto Create(SessionRequest request)
+    {
+        return Save(0, request);
+    }
+
+    public SessionDto Update(int id, SessionRequest request)
+    {
+        Require(id);
+        return Save(id, request);
+    }
+
+    public void Delete(int id)
+    {
+        repository.DeleteSession(id);
+    }
+
+    private SessionDto Save(int id, SessionRequest request)
+    {
+        var session = new Session(
+            id,
+            request.Date!.Value,
+            TimeOnly.ParseExact(request.Time, "HH:mm", CultureInfo.InvariantCulture),
+            request.DurationMinutes,
+            request.ClassTypeId,
+            request.RoomId,
+            request.TrainerId,
+            request.Capacity);
+
+        CheckDateAndTime(session);
+        var room = CheckSelections(session);
+        CheckCapacity(session, room);
+        CheckNoConflict(session, room);
+
+        var saved = repository.SaveSession(session);
+        return GetSession(saved.Id);
+    }
+
+    // ---- Ders kaydedilmeden önceki denetimler ----
+    private void CheckDateAndTime(Session session)
+    {
+        if (session.Date < clock.Today.AddYears(-1) || session.Date > clock.Today.AddYears(1))
+            throw new ValidationException("Ders tarihi bugünden en fazla bir yıl uzakta olabilir.");
+        if (EndMinute(session) >= 24 * 60)
+            throw new ValidationException("Ders aynı gün içinde bitmelidir.");
+    }
+
+    private Room CheckSelections(Session session)
+    {
+        var room = repository.GetRooms().FirstOrDefault(room => room.Id == session.RoomId);
+        if (room is null)
+            throw new ValidationException("Seçilen salon mevcut değil.");
+        if (!repository.GetTrainers().Any(trainer => trainer.Id == session.TrainerId))
+            throw new ValidationException("Seçilen eğitmen mevcut değil.");
+        if (!repository.GetClassTypes().Any(classType => classType.Id == session.ClassTypeId))
+            throw new ValidationException("Seçilen ders türü mevcut değil.");
+        return room;
+    }
+
+    private void CheckCapacity(Session session, Room room)
+    {
+        if (session.Capacity > room.Capacity)
+            throw new ValidationException($"Kontenjan, {room.Name} kapasitesini ({room.Capacity}) aşamaz.");
+        if (session.Id == 0) return;
+
+        var booked = repository.GetBookings().Count(booking => booking.SessionId == session.Id);
+        if (session.Capacity < booked)
+            throw new ConflictException($"Derste {booked} rezervasyon var; kontenjan bunun altına inemez.");
+    }
+
+    // Aynı salon veya aynı eğitmen, saatleri kesişen iki derste olamaz.
+    private void CheckNoConflict(Session session, Room room)
+    {
+        foreach (var other in repository.GetSessions(session.Date, session.Date))
+        {
+            if (other.Id == session.Id) continue;
+
+            var overlaps = StartMinute(session) < EndMinute(other) && StartMinute(other) < EndMinute(session);
+            if (!overlaps) continue;
+
+            if (other.RoomId == session.RoomId)
+                throw new ConflictException($"{room.Name} bu saatte dolu ({other.StartsAt:HH:mm} dersi).");
+            if (other.TrainerId == session.TrainerId)
+                throw new ConflictException($"Eğitmenin bu saatte başka dersi var ({other.StartsAt:HH:mm}).");
+        }
+    }
+
+    // Günün kaçıncı dakikası? 10:30 -> 630
+    private static int StartMinute(Session session) => session.StartsAt.Hour * 60 + session.StartsAt.Minute;
+    private static int EndMinute(Session session) => StartMinute(session) + session.DurationMinutes;
+
+    // ---- Rezervasyonlar ----
+    public List<PersonDto> GetAttendees(int sessionId)
     {
         Require(sessionId);
-        var names = repository.GetMembers().ToDictionary(x => x.Id, x => x.Name);
-        return repository.GetBookings().Where(x => x.SessionId == sessionId).Select(x => new PersonDto(x.MemberId, names[x.MemberId])).ToArray();
+        var names = repository.GetMembers().ToDictionary(member => member.Id, member => member.Name);
+        return repository.GetBookings()
+            .Where(booking => booking.SessionId == sessionId)
+            .Select(booking => new PersonDto(booking.MemberId, names[booking.MemberId]))
+            .ToList();
     }
-    public IReadOnlyList<PersonDto> Book(int sessionId, int memberId)
+
+    public List<PersonDto> Book(int sessionId, int memberId)
     {
         var session = Require(sessionId);
         var member = members.Require(memberId);
-        if (session.Date < clock.Today) throw new ConflictException("Geçmiş derse rezervasyon yapılamaz.");
-        if (!member.IsActive) throw new ConflictException("Arşivdeki üyeye rezervasyon yapılamaz.");
-        if (!members.HasMembershipOn(memberId, session.Date)) throw new ConflictException($"{member.Name} adlı üyenin ders gününde geçerli üyeliği yok.");
         var booking = new Booking(sessionId, memberId);
-        if (repository.GetBookings().Contains(booking)) throw new ConflictException($"{member.Name} bu derse zaten kayıtlı.");
-        if (!repository.AddBooking(booking)) throw new ConflictException("Ders dolu.");
+
+        if (session.Date < clock.Today)
+            throw new ConflictException("Geçmiş derse rezervasyon yapılamaz.");
+        if (!member.IsActive)
+            throw new ConflictException("Arşivdeki üyeye rezervasyon yapılamaz.");
+        if (!members.HasMembershipOn(memberId, session.Date))
+            throw new ConflictException($"{member.Name} adlı üyenin ders gününde geçerli üyeliği yok.");
+        if (repository.GetBookings().Contains(booking))
+            throw new ConflictException($"{member.Name} bu derse zaten kayıtlı.");
+        if (!repository.AddBooking(booking))
+            throw new ConflictException("Ders dolu.");
+
         return GetAttendees(sessionId);
     }
-    public IReadOnlyList<PersonDto> CancelBooking(int sessionId, int memberId)
+
+    public List<PersonDto> CancelBooking(int sessionId, int memberId)
     {
         repository.DeleteBooking(new Booking(sessionId, memberId));
         return GetAttendees(sessionId);
     }
-    internal IReadOnlyList<SessionDto> GetUpcomingFor(int memberId)
+
+    // Dersi bulur; yoksa 404 döner.
+    private Session Require(int id)
     {
-        var ids = repository.GetBookings().Where(x => x.MemberId == memberId).Select(x => x.SessionId).ToHashSet();
-        return ToDtos(repository.GetSessions(clock.Today).Where(x => ids.Contains(x.Id)).ToArray());
+        return repository.GetSession(id) ?? throw new KeyNotFoundException("Ders bulunamadı.");
     }
 
-    private Session Require(int id) => repository.GetSession(id) ?? throw new KeyNotFoundException("Ders bulunamadı.");
-    private static int Minutes(TimeOnly time) => time.Hour * 60 + time.Minute;
-    private SessionDto[] ToDtos(IReadOnlyList<Session> sessions)
+    // Derslere salon, eğitmen, ders türü adlarını ve rezervasyon sayısını ekler.
+    private List<SessionDto> ToDtos(List<Session> sessions)
     {
-        var rooms = repository.GetRooms().ToDictionary(x => x.Id, x => x.Name);
-        var trainers = repository.GetTrainers().ToDictionary(x => x.Id, x => x.Name);
-        var types = repository.GetClassTypes().ToDictionary(x => x.Id, x => x.Name);
-        var booked = repository.GetBookings().CountBy(x => x.SessionId).ToDictionary();
-        return sessions.Select(x => new SessionDto(x.Id, x.Date, x.StartsAt.ToString("HH:mm", CultureInfo.InvariantCulture),
-            x.StartsAt.AddMinutes(x.DurationMinutes).ToString("HH:mm", CultureInfo.InvariantCulture), x.DurationMinutes,
-            x.ClassTypeId, types[x.ClassTypeId], x.RoomId, rooms[x.RoomId], x.TrainerId, trainers[x.TrainerId],
-            x.Capacity, booked.GetValueOrDefault(x.Id))).ToArray();
+        var roomNames = repository.GetRooms().ToDictionary(room => room.Id, room => room.Name);
+        var trainerNames = repository.GetTrainers().ToDictionary(trainer => trainer.Id, trainer => trainer.Name);
+        var classTypeNames = repository.GetClassTypes().ToDictionary(classType => classType.Id, classType => classType.Name);
+        var bookings = repository.GetBookings().ToLookup(booking => booking.SessionId);
+
+        var result = new List<SessionDto>();
+        foreach (var session in sessions)
+        {
+            result.Add(new SessionDto(
+                session.Id,
+                session.Date,
+                FormatTime(session.StartsAt),
+                FormatTime(session.StartsAt.AddMinutes(session.DurationMinutes)),
+                session.DurationMinutes,
+                session.ClassTypeId,
+                classTypeNames[session.ClassTypeId],
+                session.RoomId,
+                roomNames[session.RoomId],
+                session.TrainerId,
+                trainerNames[session.TrainerId],
+                session.Capacity,
+                bookings[session.Id].Count()));
+        }
+        return result;
     }
+
+    private static string FormatTime(TimeOnly time) => time.ToString("HH:mm", CultureInfo.InvariantCulture);
 }

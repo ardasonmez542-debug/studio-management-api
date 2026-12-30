@@ -6,24 +6,32 @@ using StudioManagement.Services;
 
 namespace StudioManagement.Controllers;
 
-// İş kuralı ve veritabanı hatalarını anlaşılır HTTP yanıtlarına çevirir.
+// Servislerin fırlattığı hataları tek yerde HTTP yanıtına çevirir; controller'larda try/catch gerekmez.
 public class ApiExceptionFilter(ILogger<ApiExceptionFilter> logger) : IExceptionFilter
 {
     public void OnException(ExceptionContext context)
     {
-        var (status, title, detail) = context.Exception switch
+        var error = context.Exception;
+        var problem = error switch
         {
-            ValidationException error => (400, "Giriş geçersiz.", error.Message),
-            KeyNotFoundException error => (404, "Kayıt bulunamadı.", error.Message),
-            ConflictException error => (409, "İşlem yapılamadı.", error.Message),
-            // 23503: kayıt başka yerde kullanılıyor, 23505: aynı kayıt var.
-            PostgresException { SqlState: "23503" or "23505" } => (409, "İşlem yapılamadı.", "Bu kayıt başka bir kayıtla bağlantılı veya zaten var."),
-            NpgsqlException => (503, "Veritabanı işlemi tamamlanamadı.", "Supabase bağlantısını kontrol edin."),
-            _ => (0, "", "")
+            ValidationException => Problem(400, "Giriş geçersiz.", error.Message),
+            KeyNotFoundException => Problem(404, "Kayıt bulunamadı.", error.Message),
+            ConflictException => Problem(409, "İşlem yapılamadı.", error.Message),
+            // PostgreSQL kodları - 23503: kayıt başka yerde kullanılıyor, 23505: aynı kayıt var.
+            PostgresException { SqlState: "23503" or "23505" } =>
+                Problem(409, "İşlem yapılamadı.", "Bu kayıt başka bir kayıtla bağlantılı veya zaten var."),
+            NpgsqlException => Problem(503, "Veritabanı işlemi tamamlanamadı.", "Supabase bağlantısını kontrol edin."),
+            _ => null
         };
-        if (status == 0) return;
-        if (status == 503) logger.LogError(context.Exception, "Veritabanı hatası");
-        context.Result = new ObjectResult(new ProblemDetails { Status = status, Title = title, Detail = detail }) { StatusCode = status };
+        if (problem is null) return;
+
+        if (problem.Status == 503) logger.LogError(error, "Veritabanı hatası");
+        context.Result = new ObjectResult(problem) { StatusCode = problem.Status };
         context.ExceptionHandled = true;
+    }
+
+    private static ProblemDetails Problem(int status, string title, string detail)
+    {
+        return new ProblemDetails { Status = status, Title = title, Detail = detail };
     }
 }

@@ -12,7 +12,7 @@ COPY --from=build /app/publish .
 ENV ASPNETCORE_ENVIRONMENT=Production \
     Storage__Provider=Memory \
     AllowedHosts=* \
-    PORT=10000
+    ASPNETCORE_HTTP_PORTS=10000
 # Admin__Username ve Admin__Password çalıştırırken ortam değişkeni olarak verilmelidir.
 USER $APP_UID
 EXPOSE 10000

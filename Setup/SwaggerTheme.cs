@@ -1,4 +1,4 @@
-namespace StudioManagement;
+namespace StudioManagement.Setup;
 
 // Swagger sayfasını yönetici panelinin renkleriyle gösterir.
 public static class SwaggerTheme

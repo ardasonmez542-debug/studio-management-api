@@ -15,11 +15,30 @@ Bir spor salonunun üyelik, ödeme, giriş ve ders işlemlerini tek panelden yü
 
 ## Sunumdan önce
 - Supabase, bir hafta az kullanılan ücretsiz projeyi duraklatabilir. Sunumdan bir gün önce paneli aç; açılmıyorsa Supabase'de `forma` projesini **Resume project** ile geri aç.
-- İnternet yoksa: `python3 scripts/supabase_ayarla.py --bellek`, sonra API'yi yeniden başlat. Panel örnek veriyle çalışır.
+- İnternet yoksa veya yavaşsa: `python3 scripts/supabase_ayarla.py --bellek`, sonra API'yi yeniden başlat. Panel örnek veriyle, internetsiz çalışır. Geri dönmek için `--supabase` yaz.
 - Şifre içeren SQL komutunu veya yönetici şifresini ekranda açık bırakma.
 
 ## Mimari
 Tarayıcı (React) > Controller > Service (iş kuralları) > Repository > Bellek veya Supabase PostgreSQL
+
+## Kodu anlatırken
+Tek bir işlemi baştan sona izle. **Paket satma** örneği, sırayla açılacak dosyalar:
+
+| Sıra | Dosya | Ne söyle |
+|---|---|---|
+| 1 | `src/components/member/SellForm.jsx` (arayüz) | Formdaki alanlar burada. Kaydet'e basınca `sellMembership` çağrılır. |
+| 2 | `src/services/member.service.js` (arayüz) | API adresleri burada. İstek `POST /api/members/sellMembership/{id}` adresine gider. |
+| 3 | `Controllers/MembersController.cs` | `SellMembership` isteği alır ve işi servise bırakır. |
+| 4 | `Services/MembershipService.cs` | `Sell` kuralları denetler: üye arşivde mi, paket satışta mı, tarihler çakışıyor mu, tutar doğru mu? |
+| 5 | `Repositories/PostgresGymRepository.cs` | `AddMembership` üyeliği ve ödemeyi birlikte kaydeder; biri olmazsa ikisi de kaydedilmez. |
+
+Sorulursa açılacak diğer yerler:
+- **Uygulama nasıl başlıyor?** `Program.cs`: beş numaralı adım.
+- **Üyelik durumu nasıl bulunuyor?** `Services/MemberService.cs` içindeki `GetStatus`: dört satır.
+- **Çakışma nasıl engelleniyor?** `Services/SessionService.cs` içindeki `CheckNoConflict`.
+- **Hatalar nasıl gösteriliyor?** Servis hata fırlatır, `Controllers/ApiExceptionFilter.cs` onu 400, 404 veya 409 yanıtına çevirir, panel mesajı gösterir.
+- **Giriş nasıl korunuyor?** `Setup/LoginSetup.cs`: çerez ayarları ve dakikada 10 deneme sınırı.
+- **React veriyi nasıl alıyor?** `src/hooks/useResource.js`: yükleniyor, hata ve veri durumlarını tutar.
 
 ## Gelebilecek sorular
 - **Neden iki veri kaynağı var?** İkisi de aynı `IGymRepository` sözleşmesini uygular. Servisler değişmeden veri kaynağı değişir; sunumda internet olmasa da çalışır.

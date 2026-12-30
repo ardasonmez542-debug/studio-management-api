@@ -13,30 +13,49 @@ namespace StudioManagement.Controllers;
 public record AdminAccount(string Username, string Password);
 
 // Yönetici girişi. Oturum, JavaScript'in okuyamadığı bir çerezde tutulur.
-[ApiController, Route("api/auth"), Tags("0. Yönetici Girişi")]
+[ApiController]
+[Route("api/auth")]
+[Tags("0. Yönetici Girişi")]
 public class AuthController(AdminAccount admin) : ControllerBase
 {
-    [AllowAnonymous, EnableRateLimiting("login"), HttpPost("login"), EndpointSummary("Giriş yap (diğer istekler için önce bunu çalıştırın)")]
+    [HttpPost("login")]
+    [AllowAnonymous]
+    [EnableRateLimiting("login")]
+    [EndpointSummary("Giriş yap (diğer istekler için önce bunu çalıştırın)")]
     public async Task<ActionResult<AdminDto>> Login(LoginRequest request)
     {
         // İkisi de her zaman karşılaştırılır; yanıt hangisinin yanlış olduğunu belli etmez.
-        if (!(Same(request.Username.Trim(), admin.Username) & Same(request.Password, admin.Password)))
+        var correctUsername = IsSame(request.Username.Trim(), admin.Username);
+        var correctPassword = IsSame(request.Password, admin.Password);
+        if (!correctUsername || !correctPassword)
             return Problem(statusCode: 401, title: "Giriş yapılamadı.", detail: "Kullanıcı adı veya şifre hatalı.");
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, admin.Username)], CookieAuthenticationDefaults.AuthenticationScheme);
+
+        var name = new Claim(ClaimTypes.Name, admin.Username);
+        var identity = new ClaimsIdentity([name], CookieAuthenticationDefaults.AuthenticationScheme);
         await HttpContext.SignInAsync(new ClaimsPrincipal(identity));
         return Ok(new AdminDto(admin.Username));
     }
 
-    [HttpPost("logout"), EndpointSummary("Çıkış yap")]
+    [HttpPost("logout")]
+    [EndpointSummary("Çıkış yap")]
     public async Task<IActionResult> Logout()
     {
         await HttpContext.SignOutAsync();
         return NoContent();
     }
 
-    [HttpGet("getCurrentAdmin"), EndpointSummary("Açık oturumdaki yönetici")]
-    public ActionResult<AdminDto> GetCurrentAdmin() => Ok(new AdminDto(User.Identity!.Name!));
+    [HttpGet("getCurrentAdmin")]
+    [EndpointSummary("Açık oturumdaki yönetici")]
+    public ActionResult<AdminDto> GetCurrentAdmin()
+    {
+        return Ok(new AdminDto(User.Identity!.Name!));
+    }
 
-    private static bool Same(string left, string right) => CryptographicOperations.FixedTimeEquals(
-        SHA256.HashData(Encoding.UTF8.GetBytes(left)), SHA256.HashData(Encoding.UTF8.GetBytes(right)));
+    // Karşılaştırma süresi hep aynıdır; süreye bakarak şifre tahmin edilemez.
+    private static bool IsSame(string left, string right)
+    {
+        var leftHash = SHA256.HashData(Encoding.UTF8.GetBytes(left));
+        var rightHash = SHA256.HashData(Encoding.UTF8.GetBytes(right));
+        return CryptographicOperations.FixedTimeEquals(leftHash, rightHash);
+    }
 }

@@ -48,7 +48,15 @@ python3 scripts/supabase_ayarla.py --supabase   # yeniden Supabase'i kullan
 
 ## Yapı
 
-`Controllers/` isteği alır, `Services/` iş kurallarını uygular, `Repositories/` veriyi okur ve yazar.
+| Klasör | Görevi |
+|---|---|
+| `Program.cs`, `Setup/` | Uygulamayı başlatır: veri kaynağı, giriş, CORS ve Swagger ayarları |
+| `Controllers/` | İsteği alır, servisi çağırır, yanıtı döndürür |
+| `Services/` | İş kuralları |
+| `Repositories/` | Veriyi okur ve yazar |
+| `DTOs/` | Gelen istekler (`Requests.cs`) ve giden yanıtlar (`Responses.cs`) |
+| `Models/` | Tabloların C# karşılıkları |
+
 `IGymRepository` sözleşmesinin iki uygulaması vardır: `MemoryGymRepository` ve `PostgresGymRepository`.
 
 ## İş kuralları

@@ -1,168 +1,393 @@
+using System.Data;
 using Npgsql;
 using StudioManagement.Models;
 
 namespace StudioManagement.Repositories;
 
-// Aynı işlemleri Supabase'deki PostgreSQL veritabanında yapar. Değerler her zaman parametreyle gönderilir.
-public class PostgresGymRepository(NpgsqlDataSource dataSource) : IGymRepository
+// Aynı işlemleri Supabase'deki PostgreSQL veritabanında yapar. Tablolar: database/supabase.sql
+public class PostgresGymRepository(Database database) : IGymRepository
 {
-    private const string MemberColumns = "id, name, phone, email, joined_on, notes, is_active";
-    private const string PlanColumns = "id, name, months, price, is_active";
-    private const string TrainerColumns = "id, name, specialty, phone";
-    private const string MembershipColumns = "id, member_id, plan_id, starts_on, ends_on, price, cancelled_on";
-    private const string PaymentColumns = "id, membership_id, amount, paid_on, method";
-    private const string SessionColumns = "id, session_date, starts_at, duration_minutes, class_type_id, room_id, trainer_id, capacity";
-
     // Eksik tablo veya yetki, ilk isteği beklemeden API açılırken anlaşılır.
     public void CheckConnection()
     {
-        GetMembers(); GetPlans(); GetRooms(); GetTrainers(); GetClassTypes(); GetMemberships(); GetPayments();
-        GetCheckIns(DateTime.UtcNow, DateTime.UtcNow); GetSession(0); GetBookings();
+        GetMembers();
+        GetPlans();
+        GetRooms();
+        GetTrainers();
+        GetClassTypes();
+        GetMemberships();
+        GetPayments();
+        GetCheckIns(DateTime.UtcNow, DateTime.UtcNow);
+        GetSession(0);
+        GetBookings();
     }
 
-    public IReadOnlyList<Member> GetMembers() => Query($"SELECT {MemberColumns} FROM gym.members ORDER BY id", ReadMember);
-    public Member SaveMember(Member x) => One(x.Id == 0
-        ? $"INSERT INTO gym.members (name, phone, email, joined_on, notes, is_active) VALUES (@name, @phone, @email, @joined, @notes, @active) RETURNING {MemberColumns}"
-        : $"UPDATE gym.members SET name = @name, phone = @phone, email = @email, joined_on = @joined, notes = @notes, is_active = @active WHERE id = @id RETURNING {MemberColumns}",
-        ReadMember, ("id", x.Id), ("name", x.Name), ("phone", x.Phone), ("email", x.Email), ("joined", x.JoinedOn), ("notes", x.Notes), ("active", x.IsActive));
-
-    public IReadOnlyList<Plan> GetPlans() => Query($"SELECT {PlanColumns} FROM gym.plans ORDER BY id", ReadPlan);
-    public Plan SavePlan(Plan x) => One(x.Id == 0
-        ? $"INSERT INTO gym.plans (name, months, price, is_active) VALUES (@name, @months, @price, @active) RETURNING {PlanColumns}"
-        : $"UPDATE gym.plans SET name = @name, months = @months, price = @price, is_active = @active WHERE id = @id RETURNING {PlanColumns}",
-        ReadPlan, ("id", x.Id), ("name", x.Name), ("months", x.Months), ("price", x.Price), ("active", x.IsActive));
-
-    public IReadOnlyList<Room> GetRooms() => Query("SELECT id, name, capacity FROM gym.rooms ORDER BY id", ReadRoom);
-    public Room SaveRoom(Room x) => One(x.Id == 0
-        ? "INSERT INTO gym.rooms (name, capacity) VALUES (@name, @capacity) RETURNING id, name, capacity"
-        : "UPDATE gym.rooms SET name = @name, capacity = @capacity WHERE id = @id RETURNING id, name, capacity",
-        ReadRoom, ("id", x.Id), ("name", x.Name), ("capacity", x.Capacity));
-    public void DeleteRoom(int id) => Execute("DELETE FROM gym.rooms WHERE id = @id", ("id", id));
-
-    public IReadOnlyList<Trainer> GetTrainers() => Query($"SELECT {TrainerColumns} FROM gym.trainers ORDER BY id", ReadTrainer);
-    public Trainer SaveTrainer(Trainer x) => One(x.Id == 0
-        ? $"INSERT INTO gym.trainers (name, specialty, phone) VALUES (@name, @specialty, @phone) RETURNING {TrainerColumns}"
-        : $"UPDATE gym.trainers SET name = @name, specialty = @specialty, phone = @phone WHERE id = @id RETURNING {TrainerColumns}",
-        ReadTrainer, ("id", x.Id), ("name", x.Name), ("specialty", x.Specialty), ("phone", x.Phone));
-    public void DeleteTrainer(int id) => Execute("DELETE FROM gym.trainers WHERE id = @id", ("id", id));
-
-    public IReadOnlyList<ClassType> GetClassTypes() => Query("SELECT id, name FROM gym.class_types ORDER BY id", ReadClassType);
-    public ClassType SaveClassType(ClassType x) => One(x.Id == 0
-        ? "INSERT INTO gym.class_types (name) VALUES (@name) RETURNING id, name"
-        : "UPDATE gym.class_types SET name = @name WHERE id = @id RETURNING id, name",
-        ReadClassType, ("id", x.Id), ("name", x.Name));
-    public void DeleteClassType(int id) => Execute("DELETE FROM gym.class_types WHERE id = @id", ("id", id));
-
-    public IReadOnlyList<Membership> GetMemberships(int? memberId = null) => memberId is null
-        ? Query($"SELECT {MembershipColumns} FROM gym.memberships ORDER BY id", ReadMembership)
-        : Query($"SELECT {MembershipColumns} FROM gym.memberships WHERE member_id = @member ORDER BY id", ReadMembership, ("member", memberId.Value));
-
-    public Membership AddMembership(Membership x, Payment? firstPayment)
+    // ---- Üyeler ----
+    public List<Member> GetMembers()
     {
-        using var connection = dataSource.OpenConnection();
-        using var transaction = connection.BeginTransaction();
-        Membership saved;
-        using (var insert = new NpgsqlCommand($"""
+        return database.Query("SELECT * FROM gym.members ORDER BY id", ReadMember);
+    }
+
+    public Member SaveMember(Member member)
+    {
+        const string insert = """
+            INSERT INTO gym.members (name, phone, email, joined_on, notes, is_active)
+            VALUES (@name, @phone, @email, @joined_on, @notes, @is_active)
+            RETURNING *
+            """;
+        const string update = """
+            UPDATE gym.members
+            SET name = @name, phone = @phone, email = @email, joined_on = @joined_on, notes = @notes, is_active = @is_active
+            WHERE id = @id
+            RETURNING *
+            """;
+        return database.QueryOne(member.Id == 0 ? insert : update, ReadMember,
+            ("id", member.Id),
+            ("name", member.Name),
+            ("phone", member.Phone),
+            ("email", member.Email),
+            ("joined_on", member.JoinedOn),
+            ("notes", member.Notes),
+            ("is_active", member.IsActive));
+    }
+
+    private static Member ReadMember(NpgsqlDataReader row) => new(
+        row.GetInt32("id"),
+        row.GetString("name"),
+        row.GetString("phone"),
+        row.GetString("email"),
+        row.GetFieldValue<DateOnly>("joined_on"),
+        row.GetString("notes"),
+        row.GetBoolean("is_active"));
+
+    // ---- Paketler ----
+    public List<Plan> GetPlans()
+    {
+        return database.Query("SELECT * FROM gym.plans ORDER BY id", ReadPlan);
+    }
+
+    public Plan SavePlan(Plan plan)
+    {
+        const string insert = """
+            INSERT INTO gym.plans (name, months, price, is_active)
+            VALUES (@name, @months, @price, @is_active)
+            RETURNING *
+            """;
+        const string update = """
+            UPDATE gym.plans
+            SET name = @name, months = @months, price = @price, is_active = @is_active
+            WHERE id = @id
+            RETURNING *
+            """;
+        return database.QueryOne(plan.Id == 0 ? insert : update, ReadPlan,
+            ("id", plan.Id),
+            ("name", plan.Name),
+            ("months", plan.Months),
+            ("price", plan.Price),
+            ("is_active", plan.IsActive));
+    }
+
+    private static Plan ReadPlan(NpgsqlDataReader row) => new(
+        row.GetInt32("id"),
+        row.GetString("name"),
+        row.GetInt32("months"),
+        row.GetDecimal("price"),
+        row.GetBoolean("is_active"));
+
+    // ---- Salonlar ----
+    public List<Room> GetRooms()
+    {
+        return database.Query("SELECT * FROM gym.rooms ORDER BY id", ReadRoom);
+    }
+
+    public Room SaveRoom(Room room)
+    {
+        const string insert = "INSERT INTO gym.rooms (name, capacity) VALUES (@name, @capacity) RETURNING *";
+        const string update = "UPDATE gym.rooms SET name = @name, capacity = @capacity WHERE id = @id RETURNING *";
+        return database.QueryOne(room.Id == 0 ? insert : update, ReadRoom,
+            ("id", room.Id),
+            ("name", room.Name),
+            ("capacity", room.Capacity));
+    }
+
+    public void DeleteRoom(int id) => Delete("DELETE FROM gym.rooms WHERE id = @id", ("id", id));
+
+    private static Room ReadRoom(NpgsqlDataReader row) => new(
+        row.GetInt32("id"),
+        row.GetString("name"),
+        row.GetInt32("capacity"));
+
+    // ---- Eğitmenler ----
+    public List<Trainer> GetTrainers()
+    {
+        return database.Query("SELECT * FROM gym.trainers ORDER BY id", ReadTrainer);
+    }
+
+    public Trainer SaveTrainer(Trainer trainer)
+    {
+        const string insert = """
+            INSERT INTO gym.trainers (name, specialty, phone)
+            VALUES (@name, @specialty, @phone)
+            RETURNING *
+            """;
+        const string update = """
+            UPDATE gym.trainers
+            SET name = @name, specialty = @specialty, phone = @phone
+            WHERE id = @id
+            RETURNING *
+            """;
+        return database.QueryOne(trainer.Id == 0 ? insert : update, ReadTrainer,
+            ("id", trainer.Id),
+            ("name", trainer.Name),
+            ("specialty", trainer.Specialty),
+            ("phone", trainer.Phone));
+    }
+
+    public void DeleteTrainer(int id) => Delete("DELETE FROM gym.trainers WHERE id = @id", ("id", id));
+
+    private static Trainer ReadTrainer(NpgsqlDataReader row) => new(
+        row.GetInt32("id"),
+        row.GetString("name"),
+        row.GetString("specialty"),
+        row.GetString("phone"));
+
+    // ---- Ders türleri ----
+    public List<ClassType> GetClassTypes()
+    {
+        return database.Query("SELECT * FROM gym.class_types ORDER BY id", ReadClassType);
+    }
+
+    public ClassType SaveClassType(ClassType classType)
+    {
+        const string insert = "INSERT INTO gym.class_types (name) VALUES (@name) RETURNING *";
+        const string update = "UPDATE gym.class_types SET name = @name WHERE id = @id RETURNING *";
+        return database.QueryOne(classType.Id == 0 ? insert : update, ReadClassType,
+            ("id", classType.Id),
+            ("name", classType.Name));
+    }
+
+    public void DeleteClassType(int id) => Delete("DELETE FROM gym.class_types WHERE id = @id", ("id", id));
+
+    private static ClassType ReadClassType(NpgsqlDataReader row) => new(row.GetInt32("id"), row.GetString("name"));
+
+    // ---- Üyelikler ----
+    public List<Membership> GetMemberships(int? memberId = null)
+    {
+        if (memberId is null)
+            return database.Query("SELECT * FROM gym.memberships ORDER BY id", ReadMembership);
+
+        return database.Query("SELECT * FROM gym.memberships WHERE member_id = @member_id ORDER BY id", ReadMembership,
+            ("member_id", memberId.Value));
+    }
+
+    // Üyelik ve ilk ödeme tek transaction içindedir: Commit'e gelmeden hata olursa ikisi de kaydedilmez.
+    public Membership AddMembership(Membership membership, Payment? firstPayment)
+    {
+        const string insertMembership = """
             INSERT INTO gym.memberships (member_id, plan_id, starts_on, ends_on, price)
-            VALUES (@member, @plan, @starts, @ends, @price) RETURNING {MembershipColumns}
-            """, connection, transaction))
+            VALUES (@member_id, @plan_id, @starts_on, @ends_on, @price)
+            RETURNING *
+            """;
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+
+        Membership saved;
+        using (var command = Database.CreateCommand(connection, insertMembership,
+            ("member_id", membership.MemberId),
+            ("plan_id", membership.PlanId),
+            ("starts_on", membership.StartsOn),
+            ("ends_on", membership.EndsOn),
+            ("price", membership.Price)))
+        using (var reader = command.ExecuteReader())
         {
-            AddParameters(insert, ("member", x.MemberId), ("plan", x.PlanId), ("starts", x.StartsOn), ("ends", x.EndsOn), ("price", x.Price));
-            using var reader = insert.ExecuteReader();
             reader.Read();
             saved = ReadMembership(reader);
         }
+
         if (firstPayment is not null)
         {
-            using var pay = new NpgsqlCommand("INSERT INTO gym.payments (membership_id, amount, paid_on, method) VALUES (@membership, @amount, @on, @method)", connection, transaction);
-            AddParameters(pay, ("membership", saved.Id), ("amount", firstPayment.Amount), ("on", firstPayment.PaidOn), ("method", firstPayment.Method));
-            pay.ExecuteNonQuery();
+            var payment = firstPayment with { MembershipId = saved.Id };
+            using var command = Database.CreateCommand(connection, InsertPayment, PaymentValues(payment));
+            command.ExecuteNonQuery();
         }
+
         transaction.Commit();
         return saved;
     }
-    public void CancelMembership(int id, DateOnly on) =>
-        Execute("UPDATE gym.memberships SET cancelled_on = @on WHERE id = @id", ("on", on), ("id", id));
 
-    public IReadOnlyList<Payment> GetPayments() => Query($"SELECT {PaymentColumns} FROM gym.payments ORDER BY id", ReadPayment);
-    public Payment AddPayment(Payment x) => One($"INSERT INTO gym.payments (membership_id, amount, paid_on, method) VALUES (@membership, @amount, @on, @method) RETURNING {PaymentColumns}",
-        ReadPayment, ("membership", x.MembershipId), ("amount", x.Amount), ("on", x.PaidOn), ("method", x.Method));
-
-    public IReadOnlyList<CheckIn> GetCheckIns(DateTime fromUtc, DateTime toUtc, int? memberId = null)
+    public void CancelMembership(int id, DateOnly on)
     {
-        const string sql = "SELECT id, member_id, checked_in_at FROM gym.check_ins WHERE checked_in_at >= @from AND checked_in_at < @to";
-        return memberId is null
-            ? Query(sql + " ORDER BY checked_in_at DESC", ReadCheckIn, ("from", fromUtc), ("to", toUtc))
-            : Query(sql + " AND member_id = @member ORDER BY checked_in_at DESC", ReadCheckIn, ("from", fromUtc), ("to", toUtc), ("member", memberId.Value));
+        database.Execute("UPDATE gym.memberships SET cancelled_on = @cancelled_on WHERE id = @id",
+            ("cancelled_on", on),
+            ("id", id));
     }
-    public CheckIn AddCheckIn(CheckIn x) => One("INSERT INTO gym.check_ins (member_id, checked_in_at) VALUES (@member, @at) RETURNING id, member_id, checked_in_at",
-        ReadCheckIn, ("member", x.MemberId), ("at", x.At));
-    public void DeleteCheckIn(int id) => Execute("DELETE FROM gym.check_ins WHERE id = @id", ("id", id));
 
-    public IReadOnlyList<Session> GetSessions(DateOnly? from = null, DateOnly? to = null) => Query(
-        $"SELECT {SessionColumns} FROM gym.sessions WHERE session_date BETWEEN @from AND @to ORDER BY session_date, starts_at, id",
-        ReadSession, ("from", from ?? new DateOnly(2000, 1, 1)), ("to", to ?? new DateOnly(2999, 12, 31)));
-    public Session? GetSession(int id) => Query($"SELECT {SessionColumns} FROM gym.sessions WHERE id = @id", ReadSession, ("id", id)).SingleOrDefault();
-    public Session SaveSession(Session x) => One(x.Id == 0
-        ? $"INSERT INTO gym.sessions (session_date, starts_at, duration_minutes, class_type_id, room_id, trainer_id, capacity) VALUES (@date, @time, @duration, @type, @room, @trainer, @capacity) RETURNING {SessionColumns}"
-        : $"UPDATE gym.sessions SET session_date = @date, starts_at = @time, duration_minutes = @duration, class_type_id = @type, room_id = @room, trainer_id = @trainer, capacity = @capacity WHERE id = @id RETURNING {SessionColumns}",
-        ReadSession, ("id", x.Id), ("date", x.Date), ("time", x.StartsAt), ("duration", x.DurationMinutes), ("type", x.ClassTypeId), ("room", x.RoomId), ("trainer", x.TrainerId), ("capacity", x.Capacity));
+    private static Membership ReadMembership(NpgsqlDataReader row) => new(
+        row.GetInt32("id"),
+        row.GetInt32("member_id"),
+        row.GetInt32("plan_id"),
+        row.GetFieldValue<DateOnly>("starts_on"),
+        row.GetFieldValue<DateOnly>("ends_on"),
+        row.GetDecimal("price"),
+        row.IsDBNull("cancelled_on") ? null : row.GetFieldValue<DateOnly>("cancelled_on"));
+
+    // ---- Ödemeler ----
+    private const string InsertPayment = """
+        INSERT INTO gym.payments (membership_id, amount, paid_on, method)
+        VALUES (@membership_id, @amount, @paid_on, @method)
+        RETURNING *
+        """;
+
+    public List<Payment> GetPayments()
+    {
+        return database.Query("SELECT * FROM gym.payments ORDER BY id", ReadPayment);
+    }
+
+    public Payment AddPayment(Payment payment)
+    {
+        return database.QueryOne(InsertPayment, ReadPayment, PaymentValues(payment));
+    }
+
+    private static (string Name, object Value)[] PaymentValues(Payment payment) =>
+    [
+        ("membership_id", payment.MembershipId),
+        ("amount", payment.Amount),
+        ("paid_on", payment.PaidOn),
+        ("method", payment.Method)
+    ];
+
+    private static Payment ReadPayment(NpgsqlDataReader row) => new(
+        row.GetInt32("id"),
+        row.GetInt32("membership_id"),
+        row.GetDecimal("amount"),
+        row.GetFieldValue<DateOnly>("paid_on"),
+        row.GetString("method"));
+
+    // ---- Girişler ----
+    public List<CheckIn> GetCheckIns(DateTime fromUtc, DateTime toUtc, int? memberId = null)
+    {
+        var memberFilter = memberId is null ? "" : "AND member_id = @member_id";
+        var sql = $"""
+            SELECT * FROM gym.check_ins
+            WHERE checked_in_at >= @from AND checked_in_at < @to {memberFilter}
+            ORDER BY checked_in_at DESC
+            """;
+        return database.Query(sql, ReadCheckIn,
+            ("from", fromUtc),
+            ("to", toUtc),
+            ("member_id", memberId ?? 0));
+    }
+
+    public CheckIn AddCheckIn(CheckIn checkIn)
+    {
+        const string insert = """
+            INSERT INTO gym.check_ins (member_id, checked_in_at)
+            VALUES (@member_id, @checked_in_at)
+            RETURNING *
+            """;
+        return database.QueryOne(insert, ReadCheckIn,
+            ("member_id", checkIn.MemberId),
+            ("checked_in_at", checkIn.At));
+    }
+
+    public void DeleteCheckIn(int id) => Delete("DELETE FROM gym.check_ins WHERE id = @id", ("id", id));
+
+    private static CheckIn ReadCheckIn(NpgsqlDataReader row) => new(
+        row.GetInt32("id"),
+        row.GetInt32("member_id"),
+        row.GetDateTime("checked_in_at"));
+
+    // ---- Dersler ----
+    public List<Session> GetSessions(DateOnly? from = null, DateOnly? to = null)
+    {
+        const string sql = """
+            SELECT * FROM gym.sessions
+            WHERE session_date BETWEEN @from AND @to
+            ORDER BY session_date, starts_at, id
+            """;
+        return database.Query(sql, ReadSession,
+            ("from", from ?? new DateOnly(2000, 1, 1)),
+            ("to", to ?? new DateOnly(2999, 12, 31)));
+    }
+
+    public Session? GetSession(int id)
+    {
+        return database.Query("SELECT * FROM gym.sessions WHERE id = @id", ReadSession, ("id", id)).SingleOrDefault();
+    }
+
+    public Session SaveSession(Session session)
+    {
+        const string insert = """
+            INSERT INTO gym.sessions (session_date, starts_at, duration_minutes, class_type_id, room_id, trainer_id, capacity)
+            VALUES (@session_date, @starts_at, @duration_minutes, @class_type_id, @room_id, @trainer_id, @capacity)
+            RETURNING *
+            """;
+        const string update = """
+            UPDATE gym.sessions
+            SET session_date = @session_date, starts_at = @starts_at, duration_minutes = @duration_minutes,
+                class_type_id = @class_type_id, room_id = @room_id, trainer_id = @trainer_id, capacity = @capacity
+            WHERE id = @id
+            RETURNING *
+            """;
+        return database.QueryOne(session.Id == 0 ? insert : update, ReadSession,
+            ("id", session.Id),
+            ("session_date", session.Date),
+            ("starts_at", session.StartsAt),
+            ("duration_minutes", session.DurationMinutes),
+            ("class_type_id", session.ClassTypeId),
+            ("room_id", session.RoomId),
+            ("trainer_id", session.TrainerId),
+            ("capacity", session.Capacity));
+    }
+
     // Dersin rezervasyonları, tablodaki ON DELETE CASCADE kuralıyla birlikte silinir.
-    public void DeleteSession(int id) => Execute("DELETE FROM gym.sessions WHERE id = @id", ("id", id));
+    public void DeleteSession(int id) => Delete("DELETE FROM gym.sessions WHERE id = @id", ("id", id));
 
-    public IReadOnlyList<Booking> GetBookings() => Query("SELECT session_id, member_id FROM gym.bookings ORDER BY created_at",
-        row => new Booking(row.GetInt32(0), row.GetInt32(1)));
-    public bool AddBooking(Booking x)
+    private static Session ReadSession(NpgsqlDataReader row) => new(
+        row.GetInt32("id"),
+        row.GetFieldValue<DateOnly>("session_date"),
+        row.GetFieldValue<TimeOnly>("starts_at"),
+        row.GetInt32("duration_minutes"),
+        row.GetInt32("class_type_id"),
+        row.GetInt32("room_id"),
+        row.GetInt32("trainer_id"),
+        row.GetInt32("capacity"));
+
+    // ---- Rezervasyonlar ----
+    public List<Booking> GetBookings()
     {
-        using var command = Command("""
+        return database.Query("SELECT * FROM gym.bookings ORDER BY created_at", ReadBooking);
+    }
+
+    // Yalnızca boş yer varsa ekler; ders doluysa hiçbir satır eklenmez ve false döner.
+    public bool AddBooking(Booking booking)
+    {
+        const string sql = """
             INSERT INTO gym.bookings (session_id, member_id)
-            SELECT s.id, @member FROM gym.sessions s
-            WHERE s.id = @session AND (SELECT count(*) FROM gym.bookings b WHERE b.session_id = s.id) < s.capacity
-            """, ("session", x.SessionId), ("member", x.MemberId));
-        return command.ExecuteNonQuery() == 1;
-    }
-    public void DeleteBooking(Booking x) => Execute("DELETE FROM gym.bookings WHERE session_id = @session AND member_id = @member",
-        ("session", x.SessionId), ("member", x.MemberId));
-
-    private List<T> Query<T>(string sql, Func<NpgsqlDataReader, T> map, params (string Name, object Value)[] parameters)
-    {
-        using var command = Command(sql, parameters);
-        using var reader = command.ExecuteReader();
-        var rows = new List<T>();
-        while (reader.Read()) rows.Add(map(reader));
-        return rows;
-    }
-    private T One<T>(string sql, Func<NpgsqlDataReader, T> map, params (string Name, object Value)[] parameters)
-    {
-        var rows = Query(sql, map, parameters);
-        return rows.Count == 1 ? rows[0] : throw new KeyNotFoundException("Kayıt bulunamadı.");
-    }
-    private void Execute(string sql, params (string Name, object Value)[] parameters)
-    {
-        using var command = Command(sql, parameters);
-        if (command.ExecuteNonQuery() == 0) throw new KeyNotFoundException("Kayıt bulunamadı.");
-    }
-    private NpgsqlCommand Command(string sql, params (string Name, object Value)[] parameters)
-    {
-        var command = dataSource.CreateCommand(sql);
-        // Ekleme sorgusunda @id yoktur; kullanılmayan parametreyi göndermeyiz.
-        AddParameters(command, parameters.Where(x => x.Name != "id" || sql.Contains("@id")).ToArray());
-        return command;
-    }
-    private static void AddParameters(NpgsqlCommand command, params (string Name, object Value)[] parameters)
-    {
-        foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
+            SELECT s.id, @member_id
+            FROM gym.sessions s
+            WHERE s.id = @session_id
+              AND (SELECT count(*) FROM gym.bookings b WHERE b.session_id = s.id) < s.capacity
+            """;
+        var added = database.Execute(sql,
+            ("session_id", booking.SessionId),
+            ("member_id", booking.MemberId));
+        return added == 1;
     }
 
-    private static Member ReadMember(NpgsqlDataReader r) => new(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateOnly>(4), r.GetString(5), r.GetBoolean(6));
-    private static Plan ReadPlan(NpgsqlDataReader r) => new(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetDecimal(3), r.GetBoolean(4));
-    private static Room ReadRoom(NpgsqlDataReader r) => new(r.GetInt32(0), r.GetString(1), r.GetInt32(2));
-    private static Trainer ReadTrainer(NpgsqlDataReader r) => new(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3));
-    private static ClassType ReadClassType(NpgsqlDataReader r) => new(r.GetInt32(0), r.GetString(1));
-    private static Membership ReadMembership(NpgsqlDataReader r) => new(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetFieldValue<DateOnly>(3),
-        r.GetFieldValue<DateOnly>(4), r.GetDecimal(5), r.IsDBNull(6) ? null : r.GetFieldValue<DateOnly>(6));
-    private static Payment ReadPayment(NpgsqlDataReader r) => new(r.GetInt32(0), r.GetInt32(1), r.GetDecimal(2), r.GetFieldValue<DateOnly>(3), r.GetString(4));
-    private static CheckIn ReadCheckIn(NpgsqlDataReader r) => new(r.GetInt32(0), r.GetInt32(1), r.GetDateTime(2));
-    private static Session ReadSession(NpgsqlDataReader r) => new(r.GetInt32(0), r.GetFieldValue<DateOnly>(1), r.GetFieldValue<TimeOnly>(2),
-        r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7));
+    public void DeleteBooking(Booking booking)
+    {
+        Delete("DELETE FROM gym.bookings WHERE session_id = @session_id AND member_id = @member_id",
+            ("session_id", booking.SessionId),
+            ("member_id", booking.MemberId));
+    }
+
+    private static Booking ReadBooking(NpgsqlDataReader row) => new(row.GetInt32("session_id"), row.GetInt32("member_id"));
+
+    // Silinecek kayıt yoksa 404 döner.
+    private void Delete(string sql, params (string Name, object Value)[] parameters)
+    {
+        var deleted = database.Execute(sql, parameters);
+        if (deleted == 0) throw new KeyNotFoundException("Kayıt bulunamadı.");
+    }
 }
